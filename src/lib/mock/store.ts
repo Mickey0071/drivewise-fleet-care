@@ -397,6 +397,10 @@ export function extensionIsPaid(ext: RentalExtension, rentalId: string): boolean
   if (ext.status === "paid") return true;
   if (ext.status === "cancelled") return false;
   if (ext.paymentId && payments.some(p => p.id === ext.paymentId && p.status === "paid")) return true;
+  // Money received pays toward the whole balance: once nothing is owed,
+  // every extension on the rental is covered.
+  const rental = rentals.find(x => x.id === rentalId);
+  if (rental && (rental.reservationStatus ?? "active") !== "pending" && rentalCanonicalOwed(rental) <= 0) return true;
   return pendingExtensions.some(pe =>
     pe.rentalId === rentalId &&
     (pe.status ?? "").toLowerCase() === "paid" &&
@@ -1587,11 +1591,8 @@ export function markReservationPaid(id: string) {
 
 /**
  * Record a manual payment (cash or off-session card charge) of an arbitrary
- * amount against a rental. The amount is applied across the oldest unpaid
- * scheduled payments first; a partial amount splits the matching payment so
- * the remaining balance stays outstanding. Any leftover (first-payment capture
- * on a pending reservation, or an overpayment) is recorded as a standalone
- * paid receipt. Paid receipts flow straight into Payments + P&L revenue.
+ * amount against a rental as one receipt for the full amount. It is never
+ * split across scheduled or extension rows; it pays toward the whole balance.
  */
 export function recordManualPayment(
   rentalId: string,
@@ -1603,44 +1604,15 @@ export function recordManualPayment(
   if (!r || !(amount > 0)) return { activated: false, fullyPaid: false };
   const date = paidDate || new Date().toISOString().slice(0, 10);
 
-  let remaining = amount;
-  const unpaid = payments
-    .filter(p => p.rentalId === r.id && p.status !== "paid")
-    .sort((a, b) => a.dueDate.localeCompare(b.dueDate));
-
-  for (const p of unpaid) {
-    if (remaining <= 0) break;
-    const owed = Number(p.amount || 0);
-    if (remaining >= owed) {
-      p.status = "paid";
-      p.method = method;
-      p.paidDate = date;
-      cloudWrite("payment:update", supabase.from("payments").update(toPayment(p)).eq("id", p.id));
-      remaining -= owed;
-    } else {
-      // Partial: keep the outstanding balance on the original record and add a
-      // separate paid record for the portion received.
-      p.amount = owed - remaining;
-      cloudWrite("payment:update", supabase.from("payments").update(toPayment(p)).eq("id", p.id));
-      const part: Payment = {
-        id: nextPaymentId(), rentalId: r.id, driverId: r.driverId,
-        amount: remaining, dueDate: p.dueDate, paidDate: date, method, status: "paid",
-      };
-      payments.push(part);
-      cloudWrite("payment:insert", supabase.from("payments").insert(toPayment(part)));
-      remaining = 0;
-    }
-  }
-
-  if (remaining > 0) {
-    const extra: Payment = {
-      id: nextPaymentId(), rentalId: r.id, driverId: r.driverId,
-      amount: remaining, dueDate: date, paidDate: date, method, status: "paid",
-      kind: "credit",
-    };
-    payments.push(extra);
-    cloudWrite("payment:insert", supabase.from("payments").insert(toPayment(extra)));
-  }
+  // One clean receipt for exactly what was received. Payments are never
+  // split across extension/scheduled rows; the balance engine subtracts all
+  // money received from time owed, so extensions are covered automatically.
+  const receipt: Payment = {
+    id: nextPaymentId(), rentalId: r.id, driverId: r.driverId,
+    amount, dueDate: date, paidDate: date, method, status: "paid",
+  };
+  payments.push(receipt);
+  cloudWrite("payment:insert", supabase.from("payments").insert(toPayment(receipt)));
 
   // First money in marks the reservation paid and activates a pending hold.
   let activated = false;
@@ -1651,7 +1623,7 @@ export function recordManualPayment(
   }
 
   emit();
-  const fullyPaid = !payments.some(p => p.rentalId === r.id && p.status !== "paid");
+  const fullyPaid = rentalCanonicalOwed(r) <= 0;
   return { activated, fullyPaid };
 }
 
@@ -1704,11 +1676,8 @@ export function applyDiscount(
 export function currentPeriodPaid(rental: Rental): boolean {
   if (rental.endDate) return true;
   if ((rental.reservationStatus ?? "active") === "pending") return !!rental.paymentReceived;
-  const today = new Date().toISOString().slice(0, 10);
-  const overdue = payments.some(
-    p => p.rentalId === rental.id && p.status !== "paid" && p.dueDate < today,
-  );
-  return !overdue;
+  // Canonical engine: time owed minus all money received.
+  return rentalPastDueDays(rental) === 0;
 }
 
 export function updateRental(id: string, patch: Partial<Rental>) {

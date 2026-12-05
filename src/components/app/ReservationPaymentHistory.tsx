@@ -59,7 +59,12 @@ export function ReservationPaymentHistory({ rental }: { rental: Rental }) {
   const last4 = (driver as { card_last4?: string } | undefined)?.card_last4;
 
   const rows = useMemo<HistoryRow[]>(() => {
-    const sched = payments.filter((p) => p.rentalId === rental.id);
+    // Only money actually received (or violation charges) are payment rows;
+    // unpaid extension placeholders show as their extension charge instead.
+    const sched = payments.filter(
+      (p) => p.rentalId === rental.id && (p.status === "paid" || p.kind === "violation"),
+    );
+    const paidIds = new Set(sched.map((p) => p.id));
     const extPaymentIds = new Set(
       (rental.extensions ?? []).map((e) => e.paymentId).filter(Boolean) as string[],
     );
@@ -83,7 +88,7 @@ export function ReservationPaymentHistory({ rental }: { rental: Rental }) {
     // only when the charge actually cleared — pending extensions stay
     // pending and out of the "Total paid" sum.
     const extraExtRows: HistoryRow[] = (rental.extensions ?? [])
-      .filter((e) => !e.paymentId)
+      .filter((e) => !e.paymentId || !paidIds.has(e.paymentId))
       .map((e) => ({
         id: e.id,
         date: e.extendedAt?.slice(0, 10) ?? rental.startDate,
