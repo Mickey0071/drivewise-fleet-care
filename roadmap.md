@@ -1,5 +1,9 @@
 # Roadmap
 
+- [ ] Unify confirmed cross-screen balance mismatch without splitting receipts — waiting for approval of the plan.
+- [x] Fix verified saved-card customer mismatch, including previously mismatched pairs at charge time; ownership regression tests pass, no real cards charged.
+- [x] Separate saved-agreement success from optional PDF preview failure; completion regression tests pass, no customer agreements created.
+
 - [x] Enforce one-page signed rental agreements for older uploaded PDFs and all current agreement/packet printing paths; original two-page saved reservation verified as one page with identical text/signature, browser printing one page, real violation packet two pages (cover + signed agreement), fifteen tests pass; original stored evidence unchanged.
 - [x] Violation printing confirmed by user: cover letter on its own single page and signed rental agreement on its own single page; keep the verified layout unchanged.
 

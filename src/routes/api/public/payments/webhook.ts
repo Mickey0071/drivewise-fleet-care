@@ -5,6 +5,7 @@ import { sendSms } from "@/lib/ghl.server";
 import { sendReceiptToCustomer } from "@/lib/receipt.functions";
 import { notifyRenter } from "@/lib/renter-notify.server";
 import { decideNameMatch } from "@/lib/nickname-dictionary";
+import { resolveSavedCard } from "@/lib/saved-card.server";
 
 let _supabase: any = null;
 function getSupabase(): any {
@@ -302,32 +303,29 @@ async function saveCardToDriver(
   let expMonth: number | null = null;
   let expYear: number | null = null;
   if (paymentMethodId) {
-    if (resolvedCustomerId) {
-      try {
-        await stripe.paymentMethods.attach(paymentMethodId, {
-          customer: resolvedCustomerId,
-        });
-        // Make it the default for future off-session invoices/charges.
-        await stripe.customers.update(resolvedCustomerId, {
-          invoice_settings: { default_payment_method: paymentMethodId },
-        });
-      } catch (e: any) {
-        // Already attached to this customer is fine; log anything else.
-        if (e?.code !== "resource_already_exists") {
-          console.warn("[webhook] could not attach payment method to driver customer", e);
-        }
-      }
-    }
     try {
-      const pm = await stripe.paymentMethods.retrieve(paymentMethodId);
+      const resolved = await resolveSavedCard(stripe, paymentMethodId, resolvedCustomerId);
+      resolvedCustomerId = resolved.customerId;
+      const pm = resolved.paymentMethod;
       last4 = pm.card?.last4 ?? null;
       brand = pm.card?.brand ?? null;
       expMonth = pm.card?.exp_month ?? null;
       expYear = pm.card?.exp_year ?? null;
     } catch (e) {
-      console.warn("[webhook] could not load card last4 for driver", e);
+      console.warn("[webhook] could not verify saved card customer; keeping existing card", e);
+      return;
+    }
+    try {
+      if (resolvedCustomerId) await stripe.customers.update(resolvedCustomerId, {
+        invoice_settings: { default_payment_method: paymentMethodId },
+      });
+    } catch (e) {
+      console.warn("[webhook] could not set default card", e);
     }
   }
+
+  // A customer-only notification must not rebind an existing saved card.
+  if (!paymentMethodId && driver?.stripe_customer_id) return;
 
   // 4. Persist the reusable card details on the driver record.
   await sb

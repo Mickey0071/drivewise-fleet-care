@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { openOnePageAgreement } from "@/lib/agreement-download";
+import { completeSavedAgreement } from "@/lib/agreement-completion";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -122,10 +123,17 @@ export function CreateAgreementDialog({
         toast.success("Sign link sent to customer — awaiting signature");
       } else {
         toast.success("Agreement created and signed — ready to mail");
-        if (res.agreementUrl) await openOnePageAgreement(res.agreementUrl);
       }
-      onOpenChange(false);
-      onDone();
+      await completeSavedAgreement({
+        close: () => onOpenChange(false),
+        refresh: onDone,
+        preview: async () => {
+          if (res.method !== "link" && res.agreementUrl) await openOnePageAgreement(res.agreementUrl);
+        },
+        previewFailed: (error) => toast.warning("Agreement saved, but the PDF could not open", {
+          description: `${error instanceof Error ? error.message : "Please try opening it again"}. Open the saved agreement from the list; do not create it again.`,
+        }),
+      });
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Failed to create agreement");
     } finally {

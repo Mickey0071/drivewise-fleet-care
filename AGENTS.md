@@ -16,3 +16,5 @@
 - Rent-to-own admin and customer printing share rto-print.ts, fitting the complete agreement including signatures on page one and the current payment checklist on page two. Why: both entry points must print identical complete two-page contracts.
 - Rent-to-own restock display continues to read the existing cancel_fee field without migrating saved contracts. Why: wording changes must preserve each contract's saved fee and payment accounting.
 - Reservations bind rent-to-own contracts by exact driver, vehicle and start date through findRtoForRental, displaying contract payoff and suppressing duplicate standalone rows without changing signature/approval status. Why: existing on-rent bookings must not treat contract down payments as prepaid rental credit.
+- Saved-card ownership is verified through saved-card.server before saving or charging; use the payment method's actual customer. Why: checkout cards may belong to a different customer than an older driver record.
+- Agreement creation completes and refreshes before optional preview through agreement-completion. Why: a blocked or failed PDF preview must not imply the saved agreement failed.

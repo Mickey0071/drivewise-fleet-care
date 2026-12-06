@@ -1,15 +1,8 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
-import { createStripeClient, type StripeEnv } from "@/lib/stripe.server";
-
-function stripeErr(e: unknown): string {
-  if (e && typeof e === "object") {
-    const x = e as { raw?: { message?: string }; message?: string };
-    return x.raw?.message ?? x.message ?? "Stripe request failed";
-  }
-  return "Stripe request failed";
-}
+import { createStripeClient, getStripeErrorMessage as stripeErr, type StripeEnv } from "@/lib/stripe.server";
+import { resolveSavedCard } from "@/lib/saved-card.server";
 
 interface SetupIntentInput {
   driverId: string;
@@ -112,20 +105,12 @@ export const saveDriverCard = createServerFn({ method: "POST" })
         .eq("id", data.driverId)
         .maybeSingle();
       if (error) throw new Error(error.message);
-      const customerId = driver?.stripe_customer_id as string | null;
-
-      if (customerId) {
-        try {
-          await stripe.paymentMethods.attach(data.paymentMethodId, { customer: customerId });
-        } catch (e: any) {
-          if (e?.code !== "resource_already_exists") throw e;
-        }
-        await stripe.customers.update(customerId, {
-          invoice_settings: { default_payment_method: data.paymentMethodId },
-        });
-      }
-
-      const pm = await stripe.paymentMethods.retrieve(data.paymentMethodId);
+      const { customerId, paymentMethod: pm } = await resolveSavedCard(
+        stripe, data.paymentMethodId, driver?.stripe_customer_id as string | null,
+      );
+      await stripe.customers.update(customerId, {
+        invoice_settings: { default_payment_method: data.paymentMethodId },
+      });
       const last4 = pm.card?.last4 ?? null;
       const brand = pm.card?.brand ?? null;
       const expMonth = pm.card?.exp_month ?? null;
@@ -134,6 +119,7 @@ export const saveDriverCard = createServerFn({ method: "POST" })
       await supabaseAdmin
         .from("drivers")
         .update({
+          stripe_customer_id: customerId,
           stripe_payment_method_id: data.paymentMethodId,
           ...(last4 ? { card_last4: last4 } : {}),
           ...(brand ? { card_brand: brand } : {}),
@@ -196,10 +182,19 @@ export const chargeCardOnFile = createServerFn({ method: "POST" })
         .eq("id", data.driverId)
         .maybeSingle();
       if (error) throw new Error(error.message);
-      const customerId = driver?.stripe_customer_id as string | null;
+      let customerId = driver?.stripe_customer_id as string | null;
       const paymentMethodId = driver?.stripe_payment_method_id as string | null;
       if (!customerId || !paymentMethodId) {
         return { ok: false, error: "No card on file for this renter." };
+      }
+
+      // Repair previously saved mismatched pairs before attempting a charge.
+      const resolved = await resolveSavedCard(stripe, paymentMethodId, customerId);
+      if (resolved.customerId !== customerId) {
+        const { error: updateError } = await supabaseAdmin.from("drivers")
+          .update({ stripe_customer_id: resolved.customerId } as never).eq("id", data.driverId);
+        if (updateError) throw new Error(updateError.message);
+        customerId = resolved.customerId;
       }
 
       const expMonth = driver?.card_exp_month as number | null;
