@@ -1371,7 +1371,7 @@ export function getOrCreateDuePaymentForRental(rentalId: string): Payment | null
   if (amount <= 0) return null;
   // A display-only rent due, not a stored charge or a second receipt.
   return { id: `rent-due:${r.id}`, rentalId: r.id, driverId: r.driverId,
-    amount, dueDate: rentalNextDueDate(r), status: rentalPastDueDays(r) > 0 ? "late" : "current" };
+    amount, dueDate: rentalNextDueDate(r), status: "late" };
 
 }
 

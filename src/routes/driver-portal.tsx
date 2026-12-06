@@ -264,9 +264,10 @@ function HandoffStatusForDriver({ rentalId, returned }: { rentalId: string; retu
 
 function PayDialog({ payment, onClose, driverName }: { payment: Payment | null; onClose: () => void; driverName: string }) {
   const [method, setMethod] = useState<NonNullable<Payment["method"]>>("card");
-  function confirm() {
+  async function confirm() {
     if (!payment) return;
-    recordPayment(payment.id, method);
+    try { await recordPayment(payment.id, method); }
+    catch (error) { toast.error("Could not confirm payment", { description: error instanceof Error ? error.message : "Check payment history" }); return; }
     toast.success("Payment sent", { description: `${driverName} · ${fmtMoney(payment.amount)} via ${method}` });
     onClose();
   }

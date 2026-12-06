@@ -1,6 +1,6 @@
 # Roadmap
 
-- [ ] Unify confirmed cross-screen balance mismatch without splitting receipts — waiting for approval of the plan.
+- [x] Unify Reservations, customer portal, Payment Tracker and due-date balances without splitting receipts; 11 balance tests pass, build OK, previously cleaned receipt totals confirmed unchanged. Staff screen check with a live test reservation still needs a staff-enabled test account.
 - [x] Fix verified saved-card customer mismatch, including previously mismatched pairs at charge time; ownership regression tests pass, no real cards charged.
 - [x] Separate saved-agreement success from optional PDF preview failure; completion regression tests pass, no customer agreements created.
 
