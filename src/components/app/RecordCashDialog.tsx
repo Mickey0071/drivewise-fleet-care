@@ -22,6 +22,7 @@ export function RecordCashDialog({ open, onOpenChange, rentalId, renterName, def
   const [amount, setAmount] = useState("");
   const [date, setDate] = useState(today);
   const [notes, setNotes] = useState("");
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (open) {
@@ -32,19 +33,28 @@ export function RecordCashDialog({ open, onOpenChange, rentalId, renterName, def
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, defaultAmount]);
 
-  function handleRecord() {
+  async function handleRecord() {
+    if (saving) return;
     const amt = Number(amount);
     if (!Number.isFinite(amt) || amt <= 0) {
       toast.error("Enter a valid amount");
       return;
     }
+    setSaving(true);
+    try {
     const res = recordManualPayment(rentalId, amt, "cash", date);
+    await res.cloudReady;
     const d = new Date(date + "T00:00:00");
     const dStr = `${d.getMonth() + 1}-${d.getDate()}-${String(d.getFullYear()).slice(2)}`;
     toast.success(`Recorded $${amt.toFixed(2)} cash payment`, {
       description: res.fullyPaid ? `Paid in full · ${dStr}` : `Partial payment · ${dStr}`,
     });
     onOpenChange(false);
+    } catch (error) {
+      toast.error("Could not confirm the payment was saved", {
+        description: error instanceof Error ? error.message : "Refresh payment history before trying again.",
+      });
+    } finally { setSaving(false); }
   }
 
   return (
@@ -98,7 +108,7 @@ export function RecordCashDialog({ open, onOpenChange, rentalId, renterName, def
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
-          <Button onClick={handleRecord}>
+          <Button onClick={handleRecord} disabled={saving}>
             <DollarSign className="mr-1 h-4 w-4" /> Record Payment
           </Button>
         </DialogFooter>

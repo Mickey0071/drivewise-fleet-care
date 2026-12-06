@@ -89,6 +89,15 @@ export function ChargeCardDialog({
       }
       const result = recordManualPayment(rentalId, amt, "card");
       try {
+        await result.cloudReady;
+      } catch {
+        toast.error("Card charged, but the receipt save could not be confirmed", {
+          description: "Do not charge again. Check payment history before recording the receipt.", duration: 12000,
+        });
+        onOpenChange(false);
+        return;
+      }
+      try {
         await notifyFn({ data: { rentalId, amount: amt, reason, last4: res.last4 ?? savedCard?.last4 } });
       } catch {
         /* notification failure is non-fatal */

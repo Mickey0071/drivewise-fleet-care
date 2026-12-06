@@ -4,6 +4,7 @@ import type { RepairLineItem } from "./data";
 import { supabase } from "@/integrations/supabase/client";
 import { computeScheduledItems, type ScheduledItem } from "@/lib/maintenance-utils";
 import { repairCloseoutAmounts } from "@/lib/repair-closeout";
+import { periodRate, paidDaysWindow, postedPeriods, paymentsReceived, rentBalance, nextRentDueDate } from "@/lib/rental-balance";
 
 const listeners = new Set<() => void>();
 let version = 0;
@@ -377,11 +378,7 @@ export function rentalViolationsUnpaid(rentalId: string): number {
 
 /** Period rate + cadence for a rental. Weekly unless billingPeriod is daily. */
 export function rentalPeriodRate(r: Rental): { rate: number; weekly: boolean } {
-  const weekly = String(r.billingPeriod ?? "").toLowerCase() !== "daily";
-  const rate = weekly
-    ? (Number(r.weeklyRate) || Number(r.rate) || 0)
-    : (Number(r.rate) || Number(r.weeklyRate) || 0);
-  return { rate, weekly };
+  return periodRate(r);
 }
 
 /** The locked original base charge for a rental — the first-period rate,
@@ -507,53 +504,10 @@ export function extensionIncomeAttribution(): ExtensionIncomeAttribution {
 
 const DAY_MS = 86400000;
 
-/** Default initial deposit-covered days for a daily rental. */
-const DEFAULT_PAID_DAYS_WINDOW = 2;
-
-/** Whole days from `a` to `b` (b − a), zero-clamped. */
-function daysBetweenISO(a: string, b: string): number {
-  const d = Math.round(
-    (Date.parse(b + "T00:00:00Z") - Date.parse(a + "T00:00:00Z")) / DAY_MS,
-  );
-  return d;
-}
-
-/** The date through which charges accrue: today while the car is still out,
- *  or the return date once it is back. Accrual stops ONLY on return. */
-function rentalThroughDate(r: Rental): string {
-  const rs = r.reservationStatus ?? "active";
-  const today = new Date().toISOString().slice(0, 10);
-  const returned = rs === "returned" || rs === "completed" || !!r.returnedAt;
-  return (returned ? (r.returnedAt ?? r.endDate ?? today) : today).slice(0, 10);
-}
-
-/** Daily paid-days window (deposit-covered days), default 2. */
-export function rentalPaidDaysWindow(r: Rental): number {
-  const w = Number(r.paidDaysWindow);
-  return Number.isFinite(w) && w >= 0 ? w : DEFAULT_PAID_DAYS_WINDOW;
-}
-
-/** Number of billing periods that have POSTED as owed, purely from elapsed
- *  possession vs. today's date. Extension rows are NEVER read for money.
- *
- *  WEEKLY: week 1 posts on the start day (first 7 days); each later week posts
- *  on its 8th morning. posted = floor(daysOut / 7) + 1.
- *  DAILY: the first `paidDaysWindow` days are covered by the deposit and post
- *  $0; from the morning after the window, one day posts each morning.
- *  posted = max(0, daysOutInclusive − window).
- *  Accrual stops at the return date. */
+/** Shared engine wrappers preserve the store's existing public API. */
+export function rentalPaidDaysWindow(r: Rental): number { return paidDaysWindow(r); }
 export function rentalPostedPeriods(r: Rental): { periods: number; rate: number; weekly: boolean } {
-  const { rate, weekly } = rentalPeriodRate(r);
-  const rs = r.reservationStatus ?? "active";
-  if (rs === "pending" || !r.startDate || rate <= 0) return { periods: 0, rate, weekly };
-  const start = r.startDate.slice(0, 10);
-  const through = rentalThroughDate(r);
-  const days = daysBetweenISO(start, through);
-  if (days < 0) return { periods: 0, rate, weekly };
-  if (weekly) return { periods: Math.floor(days / 7) + 1, rate, weekly };
-  const window = rentalPaidDaysWindow(r);
-  const daysOutInclusive = days + 1;
-  return { periods: Math.max(0, daysOutInclusive - window), rate, weekly };
+  return postedPeriods(r);
 }
 
 /** Base rental owed for the time the car is actually out.
@@ -570,9 +524,7 @@ export function rentalTimeCharge(r: Rental): number {
  *  cash paid before the weekly bill posts). Only `violation` money is excluded
  *  because it's tracked on its own line. */
 export function rentalPaymentsReceived(rentalId: string): number {
-  return payments
-    .filter(p => p.rentalId === rentalId && p.status === "paid" && p.kind !== "violation")
-    .reduce((s, p) => s + Number(p.amount || 0), 0);
+  return paymentsReceived(rentalId, payments);
 }
 
 /** Money received toward violations (kind === "violation"). Tracked on the
@@ -597,34 +549,14 @@ export function rentalDiscountTotal(r: Rental): number {
 
 /** Canonical amount owed: time charge + prior balance − payments received − discounts. */
 export function rentalCanonicalOwed(r: Rental): number {
-  if ((r.reservationStatus ?? "active") === "pending") return 0;
-  return (
-    rentalTimeCharge(r) +
-    rentalPriorBalance(r) -
-    rentalPaymentsReceived(r.id) -
-    rentalDiscountTotal(r)
-  );
+  return rentBalance(r, payments);
 }
 
 /** Due date of the earliest billing period not yet covered by payments.
  *  Derived from the canonical engine (payments received ÷ period rate), so it
  *  never disagrees with the balance shown to the user. */
 export function rentalNextDueDate(r: Rental): string {
-  const start = r.startDate?.slice(0, 10) ?? "";
-  const { rate, weekly } = rentalPeriodRate(r);
-  if (!start || rate <= 0) return r.currentPeriodEnd ?? start;
-  const received = rentalPaymentsReceived(r.id);
-  const periodsCovered = Math.max(0, Math.floor(received / rate));
-  const d = new Date(start + "T00:00:00Z");
-  if (weekly) {
-    // Next unpaid week posts on its posting morning (start + 7×covered).
-    d.setUTCDate(d.getUTCDate() + periodsCovered * 7);
-  } else {
-    // Daily: the first `window` days are deposit-covered; the next unpaid
-    // posted day falls after the window plus whatever payments already cover.
-    d.setUTCDate(d.getUTCDate() + rentalPaidDaysWindow(r) + periodsCovered);
-  }
-  return d.toISOString().slice(0, 10);
+  return nextRentDueDate(r, payments);
 }
 
 /** Whole days a rental is past due, from the canonical engine.
@@ -1435,18 +1367,12 @@ export function calcCurrentPeriodEnd(startDate: string, cadence: "daily" | "week
 export function getOrCreateDuePaymentForRental(rentalId: string): Payment | null {
   const r = rentals.find(x => x.id === rentalId);
   if (!r) return null;
-  const due = r.currentPeriodEnd ?? calcCurrentPeriodEnd(r.startDate, (r.billingCadence ?? "weekly"));
-  const amount = r.rateAmount ?? r.rate ?? r.weeklyRate ?? 0;
-  const existing = payments.find(p => p.rentalId === r.id && p.status !== "paid" && p.dueDate === due);
-  if (existing) return existing;
-  const p: Payment = {
-    id: nextPaymentId(), rentalId: r.id, driverId: r.driverId,
-    amount, dueDate: due, status: "late",
-  };
-  payments.push(p);
-  cloudWrite("payment:insert", supabase.from("payments").insert(toPayment(p)));
-  emit();
-  return p;
+  const amount = Math.max(0, rentalCanonicalOwed(r));
+  if (amount <= 0) return null;
+  // A display-only rent due, not a stored charge or a second receipt.
+  return { id: `rent-due:${r.id}`, rentalId: r.id, driverId: r.driverId,
+    amount, dueDate: rentalNextDueDate(r), status: rentalPastDueDays(r) > 0 ? "late" : "current" };
+
 }
 
 export async function ensureRentalSynced(id: string) {
@@ -1599,9 +1525,9 @@ export function recordManualPayment(
   amount: number,
   method: NonNullable<Payment["method"]>,
   paidDate?: string,
-): { activated: boolean; fullyPaid: boolean } {
+): { activated: boolean; fullyPaid: boolean; cloudReady: Promise<void> } {
   const r = rentals.find(r => r.id === rentalId);
-  if (!r || !(amount > 0)) return { activated: false, fullyPaid: false };
+  if (!r || !Number.isFinite(amount) || !(amount > 0)) throw new Error("Invalid payment or reservation");
   const date = paidDate || new Date().toISOString().slice(0, 10);
 
   // One clean receipt for exactly what was received. Payments are never
@@ -1612,7 +1538,15 @@ export function recordManualPayment(
     amount, dueDate: date, paidDate: date, method, status: "paid",
   };
   payments.push(receipt);
-  cloudWrite("payment:insert", supabase.from("payments").insert(toPayment(receipt)));
+  const cloudReady = cloudWrite("payment:insert", supabase.from("payments").insert(toPayment(receipt)))
+    .then(async () => {
+      const { data: saved, error } = await supabase.from("payments").select("id,amount,status")
+        .eq("id", receipt.id).single();
+      if (error) throw new Error(error.message);
+      if (!saved || Number(saved.amount) !== amount || saved.status !== "paid") throw new Error("Payment save could not be verified");
+      await refreshStoreFromCloud();
+    });
+  cloudReady.catch(() => {});
 
   // First money in marks the reservation paid and activates a pending hold.
   let activated = false;
@@ -1624,7 +1558,7 @@ export function recordManualPayment(
 
   emit();
   const fullyPaid = rentalCanonicalOwed(r) <= 0;
-  return { activated, fullyPaid };
+  return { activated, fullyPaid, cloudReady };
 }
 
 /**
@@ -3832,6 +3766,11 @@ export function deletePayrollRun(id: string) {
 }
 
 export function recordPayment(id: string, method: Payment["method"], paidDate?: string) {
+  if (id.startsWith("rent-due:")) {
+    const due = getOrCreateDuePaymentForRental(id.slice("rent-due:".length));
+    if (due && method) return recordManualPayment(due.rentalId, due.amount, method, paidDate).cloudReady;
+    return;
+  }
   const p = payments.find(p => p.id === id);
   if (!p) return;
   p.status = "paid";

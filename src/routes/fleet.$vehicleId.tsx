@@ -10,7 +10,7 @@ import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { vehicleById, rentals, maintenance, violations, inspections, payments, expenses, driverById, fmtDate, fmtMoney, type Expense } from "@/lib/mock/data";
 import { carImage } from "@/lib/mock/carImages";
-import { isVehicleBookable, uploadVehiclePhoto, updateVehicleImage, updateVehicle, completeRepair, deleteMaintenance, deleteWorkOrder, updateWorkOrder, deleteExpense, useStoreVersion } from "@/lib/mock/store";
+import { rentalCanonicalOwed, rentalNextDueDate, isVehicleBookable, uploadVehiclePhoto, updateVehicleImage, updateVehicle, completeRepair, deleteMaintenance, deleteWorkOrder, updateWorkOrder, deleteExpense, useStoreVersion } from "@/lib/mock/store";
 import { NewReservationDialog } from "@/components/app/NewReservationDialog";
 import { ShareRentalDialog } from "@/components/app/ShareRentalDialog";
 import { EditVehicleDialog } from "@/components/app/EditVehicleDialog";
@@ -194,7 +194,10 @@ function VehicleDetail() {
   const bookable = isVehicleBookable(v.id);
   const activeDriver = activeRental ? driverById(activeRental.driverId) : null;
   const isCurrentlyRented = v.status === "rented" && !!activeRental && !activeRental.endDate;
-  const nextDue = vPayments.find(p => p.status !== "paid");
+  const nextDue = activeRental ? (() => {
+    const amount = Math.max(0, rentalCanonicalOwed(activeRental));
+    return amount > 0 ? { amount, dueDate: rentalNextDueDate(activeRental) } : null;
+  })() : null;
   const alerts = computeVehicleAlerts(v);
   // Single source of truth for maintenance history: the maintenance ledger.
   // Work orders are mirrored into maintenance rows (sourceWorkOrderId), so we

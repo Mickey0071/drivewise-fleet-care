@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { createStripeClient, type StripeEnv } from "@/lib/stripe.server";
+import { createStripeClient, getStripeErrorMessage, type StripeEnv } from "@/lib/stripe.server";
+import { readRentalBalance } from "@/lib/rental-balance.server";
 import { notifyRenter } from "@/lib/renter-notify.server";
 import { getRequestHeader } from "@tanstack/react-start/server";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
@@ -192,6 +193,34 @@ export const sendPaymentLink = createServerFn({ method: "POST" })
       console.error("[sendPaymentLink] failed:", e);
       throw new Error(msg);
     }
+  });
+
+/** Tracker links re-read the saved balance instead of charging bill placeholders. */
+export const sendRentalBalancePaymentLink = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: PaymentLinkInput) => {
+    if (!d.rentalId || !d.phone) throw new Error("Rental and phone required");
+    if (d.environment !== "sandbox" && d.environment !== "live") throw new Error("Invalid environment");
+    return d;
+  })
+  .handler(async ({ data }) => {
+    try {
+      if (!data.rentalId) throw new Error("Rental required");
+      let amount: number;
+      if (data.paymentId) {
+        const { data: payment, error } = await supabaseAdmin.from("payments")
+          .select("amount,status,kind").eq("id", data.paymentId).eq("rental_id", data.rentalId).single();
+        if (error) throw new Error(error.message);
+        if (payment.kind !== "violation" || payment.status === "paid") throw new Error("This bill is already covered or is not a violation");
+        amount = Number(payment.amount);
+      } else {
+        amount = (await readRentalBalance(data.rentalId)).balance;
+      }
+      if (amount <= 0) throw new Error("This rent balance is already covered");
+      const originHeader = getRequestHeader("origin") || getRequestHeader("referer");
+      const origin = originHeader ? new URL(originHeader).origin : process.env.PUBLIC_APP_ORIGIN || "";
+      return await sendPaymentLinkInternal({ ...data, amountCents: Math.round(amount * 100), origin });
+    } catch (error) { return { error: getStripeErrorMessage(error) }; }
   });
 
 export interface PaymentLinkLog {

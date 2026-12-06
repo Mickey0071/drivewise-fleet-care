@@ -4,6 +4,8 @@ import { createStripeClient } from "@/lib/stripe.server";
 import { getRequestHeader } from "@tanstack/react-start/server";
 import { extractNameFromIdImage, uploadPayerIdImage } from "@/lib/payer-id-ocr.server";
 import { sendSms } from "@/lib/ghl.server";
+import { readRentalBalance } from "@/lib/rental-balance.server";
+import { getStripeErrorMessage } from "@/lib/stripe.server";
 
 // Internal support / admin line that receives portal requests.
 const SUPPORT_PHONE = "+12672213977";
@@ -180,7 +182,8 @@ export const getRenterPortal = createServerFn({ method: "POST" })
         .order("due_date", { ascending: true }),
     ]);
 
-    return { rental, vehicle, driver, payments: pays ?? [] };
+    const summary = await readRentalBalance(rental.id);
+    return { rental, vehicle, driver, payments: pays ?? [], balance: Math.max(0, summary.balance), nextDueDate: summary.nextDueDate };
   });
 
 // Mint a one-off Stripe Payment Link for a specific outstanding payment on
@@ -193,9 +196,10 @@ export const createRenterPaymentLink = createServerFn({ method: "POST" })
     return d;
   })
   .handler(async ({ data }) => {
+    try {
     const { data: payment, error: pErr } = await supabaseAdmin
       .from("payments")
-      .select("id, rental_id, amount, status")
+      .select("id, rental_id, amount, status, kind")
       .eq("id", data.paymentId)
       .eq("rental_id", data.rentalId)
       .maybeSingle();
@@ -203,7 +207,10 @@ export const createRenterPaymentLink = createServerFn({ method: "POST" })
     if (!payment) throw new Error("Payment not found");
     if (payment.status === "paid") throw new Error("This payment is already paid");
 
-    const amountCents = Math.max(50, Math.round(Number(payment.amount) * 100));
+    const summary = await readRentalBalance(data.rentalId);
+    const remaining = payment.kind === "violation" ? Number(payment.amount) : summary.balance;
+    if (remaining <= 0) throw new Error("This rental balance is already covered");
+    const amountCents = Math.max(50, Math.round(remaining * 100));
     const env = process.env.STRIPE_LIVE_API_KEY ? "live" : "sandbox";
     const stripe = createStripeClient(env);
 
@@ -216,7 +223,7 @@ export const createRenterPaymentLink = createServerFn({ method: "POST" })
     const metadata = {
       kind: "renter_portal_payment",
       rental_id: payment.rental_id,
-      payment_id: payment.id,
+      ...(payment.kind === "violation" ? { payment_id: payment.id } : {}),
     };
     const product = await stripe.products.create({
       name: `Camauto Rentals — payment due`,
@@ -245,6 +252,7 @@ export const createRenterPaymentLink = createServerFn({ method: "POST" })
     });
     if (!link.url) throw new Error("Stripe did not return a payment link URL");
     return { url: link.url };
+    } catch (error) { return { error: getStripeErrorMessage(error) }; }
   });
 
 // Public custom payment from the no-login portal. The renter chooses an amount

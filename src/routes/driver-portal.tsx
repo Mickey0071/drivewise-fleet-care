@@ -14,7 +14,7 @@ import { ReportActions } from "@/components/app/ReportActions";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
-import { recordPayment, getInspectionsForRental, useStoreVersion } from "@/lib/mock/store";
+import { recordPayment, getInspectionsForRental, useStoreVersion, getOrCreateDuePaymentForRental } from "@/lib/mock/store";
 import { StripeRentalCheckout } from "@/components/StripeEmbeddedCheckout";
 import { PaymentTestModeBanner } from "@/components/PaymentTestModeBanner";
 import { useAuth } from "@/hooks/use-auth";
@@ -22,7 +22,11 @@ import { CreditCard, Wallet } from "lucide-react";
 import { RentalAgreement } from "@/components/app/RentalAgreement";
 
 export const Route = createFileRoute("/driver-portal")({
-  head: () => ({ meta: [{ title: "Renter Portal — Camauto Rentals" }] }),
+  head: () => ({ meta: [{ title: "Renter Portal — Camauto Rentals" },
+    { name: "description", content: "Review your Camauto rental, payments and current rent balance." },
+    { property: "og:title", content: "Renter Portal — Camauto Rentals" },
+    { property: "og:description", content: "Review your rental, payments and current rent balance." },
+    { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
   component: DriverPortalPage,
 });
 
@@ -36,7 +40,7 @@ function DriverPortalPage() {
   const myRental = me ? rentals.find(r => r.driverId === me.id) : null;
   const v = myRental ? vehicleById(myRental.vehicleId) : null;
   const myPayments = me ? payments.filter(p => p.driverId === me.id).sort((a, b) => a.dueDate.localeCompare(b.dueDate)) : [];
-  const next = myPayments.find(p => p.status !== "paid");
+  const next = myRental ? getOrCreateDuePaymentForRental(myRental.id) : null;
   const [paying, setPaying] = useState<Payment | null>(null);
   const [stripeOpen, setStripeOpen] = useState<null | { kind: "weekly" | "deposit"; amount: number }>(null);
   const [agreementOpen, setAgreementOpen] = useState(false);

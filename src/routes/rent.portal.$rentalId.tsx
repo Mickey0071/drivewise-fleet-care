@@ -154,10 +154,8 @@ export function PortalPage({ rentalId }: { rentalId: string }) {
   const periodLabel =
     rental.billing_period === "daily" ? "day" : rental.billing_period === "monthly" ? "month" : "week";
   const rate = Number(rental.rate ?? rental.weekly_rate ?? 0);
-  const next = payments.find((p) => p.status !== "paid") ?? null;
-  const balance = payments
-    .filter((p) => p.status !== "paid")
-    .reduce((sum, p) => sum + Number(p.amount), 0);
+  const next = info.balance > 0 ? { due_date: info.nextDueDate } : null;
+  const balance = info.balance;
   const pastRentals = history.filter((h) => h.id !== rentalId);
   const isActive = (rental.reservation_status ?? "pending") === "active";
   const isWeekly = (rental.billing_period || "weekly") === "weekly";

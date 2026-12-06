@@ -8,7 +8,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { payments, driverById, vehicleById, rentals, fmtMoney, fmtDate } from "@/lib/mock/data";
 import { Send, CheckCircle2, Loader2, Search, AlertTriangle, Clock, Calendar as CalendarIcon } from "lucide-react";
 import { ReportActions } from "@/components/app/ReportActions";
-import { recordPayment, useStoreVersion, getOrCreateDuePaymentForRental, calcCurrentPeriodEnd } from "@/lib/mock/store";
+import { recordManualPayment, useStoreVersion, getOrCreateDuePaymentForRental, rentalCanonicalOwed, rentalNextDueDate, rentalPastDueDays } from "@/lib/mock/store";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
@@ -16,14 +16,18 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { toast } from "sonner";
 import type { Payment } from "@/lib/mock/data";
-import { sendPaymentLink } from "@/lib/payment-link.functions";
+import { sendRentalBalancePaymentLink } from "@/lib/payment-link.functions";
 import { getStripeEnvironment } from "@/lib/stripe";
 import { PendingPaymentReviews } from "@/components/app/PendingPaymentReviews";
 import { CardholderVerificationReviews } from "@/components/app/CardholderVerificationReviews";
 import { RefundRecoveryDashboard } from "@/components/app/RefundRecoveryDashboard";
 
 export const Route = createFileRoute("/payments")({
-  head: () => ({ meta: [{ title: "Payments — Camauto Rentals" }] }),
+  head: () => ({ meta: [{ title: "Payments — Camauto Rentals" },
+    { name: "description", content: "Track Camauto rent balances and recorded payments." },
+    { property: "og:title", content: "Payments — Camauto Rentals" },
+    { property: "og:description", content: "Track rent balances and recorded payments." },
+    { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
   component: PaymentsPage,
 });
 
@@ -40,7 +44,7 @@ function PaymentsPage() {
     }
     setSendingId(p.id);
     try {
-      await sendPaymentLink({
+      const result = await sendRentalBalancePaymentLink({
         data: {
           phone: d.phone,
           name: d.fullName,
@@ -48,9 +52,10 @@ function PaymentsPage() {
           description: `Rental payment ${p.id} due ${fmtDate(p.dueDate)}`,
           environment: getStripeEnvironment(),
           rentalId: p.rentalId,
-          paymentId: p.id,
+          ...(p.kind === "violation" ? { paymentId: p.id } : {}),
         },
       });
+      if ("error" in result) throw new Error(result.error);
       toast.success("Payment link sent", { description: `Texted to ${d.fullName} (${d.phone})` });
     } catch (e) {
       toast.error("Failed to send link", { description: e instanceof Error ? e.message : String(e) });
@@ -59,12 +64,16 @@ function PaymentsPage() {
     }
   }
 
+  const rentDues = rentals.map(r => getOrCreateDuePaymentForRental(r.id)).filter((p): p is Payment => p !== null);
+  const violationDues = payments.filter(p => p.kind === "violation" && p.status !== "paid");
+  const dues = [...rentDues, ...violationDues];
   const totals = {
     paid: payments.filter(p => p.status === "paid").reduce((s, p) => s + p.amount, 0),
-    late: payments.filter(p => p.status === "late").reduce((s, p) => s + p.amount, 0),
-    missed: payments.filter(p => p.status === "missed").reduce((s, p) => s + p.amount, 0),
+    late: dues.filter(p => p.status === "late").reduce((s, p) => s + p.amount, 0),
+    missed: dues.filter(p => p.status === "missed").reduce((s, p) => s + p.amount, 0),
   };
-  const sorted = [...payments].sort((a, b) => b.dueDate.localeCompare(a.dueDate));
+  const sorted = payments.filter(p => p.status === "paid" || p.kind === "violation")
+    .sort((a, b) => b.dueDate.localeCompare(a.dueDate));
 
   return (
     <div>
@@ -92,7 +101,7 @@ function PaymentsPage() {
         </TabsList>
 
         <TabsContent value="fees-due">
-          <RentalFeesDueTab onRecord={setPaying} />
+          <RentalFeesDueTab onRecord={setPaying} onSend={sendLink} sendingId={sendingId} />
         </TabsContent>
 
         <TabsContent value="history">
@@ -146,7 +155,10 @@ function PaymentsPage() {
 
 type FeeFilter = "all" | "overdue" | "today" | "upcoming";
 
-function RentalFeesDueTab({ onRecord }: { onRecord: (p: Payment) => void }) {
+function RentalFeesDueTab({ onRecord, onSend, sendingId }: {
+  onRecord: (p: Payment) => void; onSend: (p: Payment) => Promise<void>; sendingId: string | null;
+}) {
+  const version = useStoreVersion();
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<FeeFilter>("all");
 
@@ -161,11 +173,11 @@ function RentalFeesDueTab({ onRecord }: { onRecord: (p: Payment) => void }) {
 
   const rows = useMemo(() => {
     return rentals
-      .filter(r => (r.reservationStatus ?? "active") === "active" && !r.endDate)
+      .filter(r => (r.reservationStatus ?? "active") === "active" && rentalCanonicalOwed(r) > 0)
       .map(r => {
         const cadence = (r.billingCadence ?? (r.billingPeriod === "daily" ? "daily" : "weekly")) as "daily" | "weekly";
-        const periodEnd = r.currentPeriodEnd ?? calcCurrentPeriodEnd(r.startDate, cadence);
-        const amount = r.rateAmount ?? r.rate ?? r.weeklyRate ?? 0;
+        const periodEnd = rentalNextDueDate(r);
+        const amount = Math.max(0, rentalCanonicalOwed(r));
         const v = vehicleById(r.vehicleId);
         const d = driverById(r.driverId);
         const dueMs = new Date(periodEnd + "T00:00:00").getTime();
@@ -182,7 +194,7 @@ function RentalFeesDueTab({ onRecord }: { onRecord: (p: Payment) => void }) {
         return true;
       })
       .sort((a, b) => a.periodEnd.localeCompare(b.periodEnd));
-  }, [today, todayStr, horizonStr]);
+  }, [today, todayStr, horizonStr, version]);
 
   const filtered = rows.filter(row => {
     if (filter !== "all" && row.status !== filter) return false;
@@ -199,11 +211,11 @@ function RentalFeesDueTab({ onRecord }: { onRecord: (p: Payment) => void }) {
   const overdueTotal = overdueRows.reduce((s, r) => s + r.amount, 0);
   // Total due in next 7 days (includes overdue + today + upcoming up to +7)
   const dueThisWeekTotal = rentals
-    .filter(r => (r.reservationStatus ?? "active") === "active" && !r.endDate)
+    .filter(r => (r.reservationStatus ?? "active") === "active" && rentalCanonicalOwed(r) > 0)
     .reduce((s, r) => {
       const cadence = (r.billingCadence ?? (r.billingPeriod === "daily" ? "daily" : "weekly")) as "daily" | "weekly";
-      const periodEnd = r.currentPeriodEnd ?? calcCurrentPeriodEnd(r.startDate, cadence);
-      const amount = r.rateAmount ?? r.rate ?? r.weeklyRate ?? 0;
+      const periodEnd = rentalNextDueDate(r);
+      const amount = Math.max(0, rentalCanonicalOwed(r));
       return periodEnd <= weekHorizonStr ? s + amount : s;
     }, 0);
 
@@ -287,6 +299,10 @@ function RentalFeesDueTab({ onRecord }: { onRecord: (p: Payment) => void }) {
                   <div className="text-xs text-muted-foreground">Due {fmtDate(row.periodEnd)}</div>
                 </div>
                 <FeeStatusBadge status={row.status} diffDays={row.diffDays} />
+                <Button variant="ghost" size="sm" disabled={sendingId === `rent-due:${row.rental.id}`} onClick={() => {
+                  const p = getOrCreateDuePaymentForRental(row.rental.id);
+                  if (p) void onSend(p);
+                }}><Send className="mr-1 h-3.5 w-3.5" />Send Pay Link</Button>
                 <Button size="sm" onClick={() => handleRecord(row.rental.id)}>
                   <CheckCircle2 className="mr-1 h-3.5 w-3.5" /> Record Payment
                 </Button>
@@ -349,11 +365,25 @@ function RecordPaymentDialog({ payment, onClose }: { payment: Payment | null; on
   const [method, setMethod] = useState<NonNullable<Payment["method"]>>("cash");
   const [paidDate, setPaidDate] = useState(new Date().toISOString().slice(0, 10));
   const driver = payment ? driverById(payment.driverId) : null;
-  function confirm() {
-    if (!payment) return;
-    recordPayment(payment.id, method, paidDate);
+  const [saving, setSaving] = useState(false);
+  async function confirm() {
+    if (!payment || saving) return;
+    setSaving(true);
+    try {
+    if (payment.kind === "violation") {
+      // Keep violation payments separate from rent receipts.
+      const { recordPayment } = await import("@/lib/mock/store");
+      recordPayment(payment.id, method, paidDate);
+    } else {
+      const remaining = rentals.find(r => r.id === payment.rentalId);
+      if (!remaining || rentalCanonicalOwed(remaining) <= 0) throw new Error("This rent balance is already covered");
+      const result = recordManualPayment(payment.rentalId, Math.min(payment.amount, rentalCanonicalOwed(remaining)), method, paidDate);
+      await result.cloudReady;
+    }
     toast.success("Payment recorded", { description: `${driver?.fullName} · ${fmtMoney(payment.amount)} via ${method}` });
     onClose();
+    } catch (error) { toast.error("Could not confirm payment", { description: error instanceof Error ? error.message : "Check payment history before trying again." }); }
+    finally { setSaving(false); }
   }
   return (
     <Dialog open={!!payment} onOpenChange={(o) => { if (!o) onClose(); }}>
@@ -388,7 +418,7 @@ function RecordPaymentDialog({ payment, onClose }: { payment: Payment | null; on
         )}
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>Cancel</Button>
-          <Button onClick={confirm}><CheckCircle2 className="mr-1 h-4 w-4" /> Confirm</Button>
+          <Button onClick={confirm} disabled={saving}><CheckCircle2 className="mr-1 h-4 w-4" /> Confirm</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
