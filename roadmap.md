@@ -1,5 +1,8 @@
 # Roadmap
 
+- [x] Restrict only the selected vehicle-photo listing rule; anonymous listing returns no files and existing public photo links still work.
+- [x] Add a saved payment-received date to receipt entry and printing; saved/reopened test receipt verified, five tests pass, balances unchanged.
+
 - [x] Unify Reservations, customer portal, Payment Tracker and due-date balances without splitting receipts; 11 balance tests pass, build OK, previously cleaned receipt totals confirmed unchanged. Staff screen check with a live test reservation still needs a staff-enabled test account.
 - [x] Fix verified saved-card customer mismatch, including previously mismatched pairs at charge time; ownership regression tests pass, no real cards charged.
 - [x] Separate saved-agreement success from optional PDF preview failure; completion regression tests pass, no customer agreements created.

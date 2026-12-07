@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
-import { Plus, Printer, Save, Trash2, Search, FileText, Car, UserRound } from "lucide-react";
+import { Plus, Printer, Save, Trash2, Search, FileText, Car, UserRound, CalendarIcon } from "lucide-react";
+import { parseISO } from "date-fns";
 import { toast } from "sonner";
 import { z } from "zod";
 import { supabase } from "@/integrations/supabase/client";
@@ -9,11 +10,14 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Calendar } from "@/components/ui/calendar";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { BRAND_COMPANY, BRAND_LOGO_DATA_URL } from "@/lib/branding";
 import { computeReceiptTotals, NJ_SALES_TAX_RATE, type ReceiptItem } from "@/lib/receipt-math";
+import { receiptPaymentDate } from "@/lib/receipt-payment-date";
 
 export const Route = createFileRoute("/receipts")({
   validateSearch: z.object({ rentalId: z.string().optional() }),
@@ -39,6 +43,7 @@ interface Draft {
   customer_email: string;
   vehicle_label: string;
   receipt_date: string;
+  payment_received_date: string | null;
   period_start: string;
   period_end: string;
   items: ReceiptItem[];
@@ -50,7 +55,7 @@ interface Draft {
 const today = () => new Date().toISOString().slice(0, 10);
 const blank = (): Draft => ({
   rental_id: null, customer_name: "", customer_phone: "", customer_email: "", vehicle_label: "",
-  receipt_date: today(), period_start: "", period_end: "",
+  receipt_date: today(), payment_received_date: null, period_start: "", period_end: "",
   items: [{ description: "Vehicle rental", quantity: 1, unitPrice: 0, taxable: true }],
   tax_rate: NJ_SALES_TAX_RATE, amount_paid: 0, notes: "",
 });
@@ -101,6 +106,7 @@ function ReceiptsPage() {
   const [rentalSearch, setRentalSearch] = useState("");
   const [rentals, setRentals] = useState<any[]>([]);
   const [saving, setSaving] = useState(false);
+  const [paymentCalendarOpen, setPaymentCalendarOpen] = useState(false);
 
   const loadList = async () => {
     const { data } = await sb.from("receipts").select("*").order("created_at", { ascending: false }).limit(300);
@@ -132,7 +138,7 @@ function ReceiptsPage() {
       customer_email: draft.customer_email, vehicle_label: draft.vehicle_label, receipt_date: draft.receipt_date || today(),
       period_start: draft.period_start || null, period_end: draft.period_end || null, items: draft.items,
       tax_rate: draft.tax_rate, subtotal: totals.subtotal, tax_amount: totals.tax, total: totals.total,
-      amount_paid: draft.amount_paid, notes: draft.notes,
+      amount_paid: draft.amount_paid, payment_received_date: draft.payment_received_date, notes: draft.notes,
     };
     const res = draft.id
       ? await sb.from("receipts").update(row).eq("id", draft.id).select().single()
@@ -149,6 +155,7 @@ function ReceiptsPage() {
       id: r.id, receipt_number: r.receipt_number, rental_id: r.rental_id, customer_name: r.customer_name ?? "",
       customer_phone: r.customer_phone ?? "", customer_email: r.customer_email ?? "", vehicle_label: r.vehicle_label ?? "",
       receipt_date: r.receipt_date ?? today(), period_start: r.period_start ?? "", period_end: r.period_end ?? "",
+      payment_received_date: r.payment_received_date ?? null,
       items: r.items ?? [], tax_rate: Number(r.tax_rate), amount_paid: Number(r.amount_paid), notes: r.notes ?? "",
     });
     setTab("edit");
@@ -261,7 +268,27 @@ function ReceiptsPage() {
                   <Button size="sm" variant="outline" onClick={() => set("items", [...draft.items, { description: "", quantity: 1, unitPrice: 0, taxable: true }])}><Plus className="mr-1 h-4 w-4" />Add item</Button>
                 </div>
               </div>
-              <div><Label>Amount paid</Label><Input type="number" inputMode="decimal" step="0.01" placeholder="0.00" value={draft.amount_paid || ""} onChange={(e) => set("amount_paid", Number(e.target.value) || 0)} /></div>
+              <section className="space-y-4 border-t pt-5">
+                <h2 className="text-base font-semibold">Payment received</h2>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div><Label>Amount paid</Label><Input type="number" inputMode="decimal" step="0.01" placeholder="0.00" value={draft.amount_paid || ""} onChange={(e) => set("amount_paid", Number(e.target.value) || 0)} /></div>
+                  <div className="space-y-2">
+                    <Label htmlFor="payment-received-date">Date payment received</Label>
+                    <Popover open={paymentCalendarOpen} onOpenChange={setPaymentCalendarOpen}>
+                      <PopoverTrigger asChild>
+                        <Button id="payment-received-date" type="button" variant="outline" className="w-full justify-start text-left font-normal">
+                          <CalendarIcon className="mr-2 h-4 w-4" />
+                          {draft.payment_received_date ? receiptDate(draft.payment_received_date) : "Select date"}
+                        </Button>
+                      </PopoverTrigger>
+                      <PopoverContent className="w-auto p-0" align="start">
+                        <Calendar mode="single" selected={draft.payment_received_date ? parseISO(draft.payment_received_date) : undefined} onSelect={(date) => { set("payment_received_date", receiptPaymentDate(date)); setPaymentCalendarOpen(false); }} captionLayout="dropdown" className="pointer-events-auto" />
+                        <Button type="button" variant="ghost" className="w-full" onClick={() => { set("payment_received_date", null); setPaymentCalendarOpen(false); }}>Clear date</Button>
+                      </PopoverContent>
+                    </Popover>
+                  </div>
+                </div>
+              </section>
               <div><Label>Notes</Label><Textarea value={draft.notes} onChange={(e) => set("notes", e.target.value)} /></div>
               <div className="flex gap-2 border-t pt-4">
                 <Button onClick={save} disabled={saving}><Save className="mr-1 h-4 w-4" />{draft.id ? "Update" : "Save"}</Button>
@@ -323,6 +350,7 @@ function ReceiptsPage() {
                     <div className="flex justify-between gap-4"><dt className="text-muted-foreground">NJ sales tax ({draft.tax_rate}%)<span className="mt-1 block text-[10px]">Taxable amount: {money(totals.taxableBase)}</span></dt><dd className="font-medium">{money(totals.tax)}</dd></div>
                     <div className="flex justify-between gap-4 border-y py-4 text-base"><dt className="font-semibold">Receipt total</dt><dd className="font-bold">{money(totals.total)}</dd></div>
                     <div className="flex justify-between gap-4"><dt className="text-muted-foreground">Amount paid</dt><dd className="font-medium">{money(draft.amount_paid)}</dd></div>
+                    {draft.payment_received_date && <div className="flex justify-between gap-4"><dt className="text-muted-foreground">Date payment received</dt><dd className="font-medium">{receiptDate(draft.payment_received_date)}</dd></div>}
                     <div className="flex items-center justify-between gap-4 border-l-4 border-primary bg-accent px-4 py-4 text-accent-foreground"><dt className="text-sm font-semibold">Balance due</dt><dd className="text-lg font-bold">{money(totals.balance)}</dd></div>
                   </dl>
                   {draft.notes && <section className="mt-7 border-t pt-4"><h3 className="mb-2 text-[10px] font-semibold uppercase text-muted-foreground">Notes</h3><p className="whitespace-pre-wrap break-words text-xs leading-relaxed">{draft.notes}</p></section>}

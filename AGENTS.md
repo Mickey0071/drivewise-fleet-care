@@ -20,3 +20,4 @@
 - Agreement creation completes and refreshes before optional preview through agreement-completion. Why: a blocked or failed PDF preview must not imply the saved agreement failed.
 - Rental balance and due-date consumers use rental-balance's pure possession-based engine through store or server adapters; unpaid rent placeholders are historical, never new money or actionable dues. Why: staff and renter views must agree without splitting receipts or counting money twice.
 - Manual receipts expose cloudReady and verify the saved row before confirming payment, refreshing the shared store. Why: a local optimistic receipt is not proof that the renter's saved balance changed.
+- Receipt entry stores the optional payment-received calendar day separately from creation and rental dates. Why: printing must reflect staff-entered payment timing without inventing dates for historical receipts.
