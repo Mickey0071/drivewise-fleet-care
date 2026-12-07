@@ -185,10 +185,17 @@ body:has(#receipt-print) button.col-span-1 { width: 100%; min-width: 0; padding-
 body:has(#receipt-print) input { min-width: 0; }
 
 @media print {
+  /* Zero page margins suppress the browser's automatic date/title headers.
+     Keep the receipt's own spacing inside the page instead. */
+  @page receipt { size: letter; margin: 0; }
+  body:has(#receipt-print) { page: receipt; }
   body:has(#receipt-print) * { visibility: hidden; }
   body:has(#receipt-print) #receipt-print,
   body:has(#receipt-print) #receipt-print * { visibility: visible; }
   body:has(#receipt-print) #receipt-print {
+    page: receipt;
+    box-sizing: border-box;
+    padding: 0.5in;
     --card: oklch(1 0 0);
     --card-foreground: oklch(0.18 0.03 155);
     --foreground: oklch(0.18 0.03 155);

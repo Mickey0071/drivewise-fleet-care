@@ -130,7 +130,7 @@ export async function renderReceiptPdf(data: ReceiptPDFData): Promise<Uint8Array
   doc.setFont("helvetica", "normal");
   doc.setFontSize(9);
   doc.setTextColor(...COLOR_MUTED);
-  doc.text(`Reservation #${rental.id}  •  Issued ${fmtDateTime(payment.paidAt)}`, pageW / 2, y, {
+  doc.text(`Reservation #${rental.id}`, pageW / 2, y, {
     align: "center",
   });
 

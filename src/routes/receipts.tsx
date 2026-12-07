@@ -272,7 +272,7 @@ function ReceiptsPage() {
             <div className="min-w-0 bg-muted/60 p-3 sm:p-6 print:bg-transparent print:p-0">
               <div className="mb-3 flex items-center justify-between text-xs text-muted-foreground print:hidden">
                 <span className="font-medium">Receipt preview</span>
-                <span>{draft.id ? "Saved receipt" : "Unsaved draft"}</span>
+                <span>{draft.id ? "Saved receipt" : "Unsaved receipt"}</span>
               </div>
               <article className="receipt-document min-w-0 border border-border bg-card text-card-foreground shadow-sm print:border-0 print:shadow-none" id="receipt-print">
                 <header className="border-t-4 border-primary px-5 pb-6 pt-7 sm:px-8">
@@ -285,7 +285,7 @@ function ReceiptsPage() {
                     </div>
                     <div className="text-right">
                       <h2 className="text-2xl font-semibold text-primary">RECEIPT</h2>
-                      <div className="mt-2 text-sm font-medium">{draft.receipt_number ?? "DRAFT"}</div>
+                      {draft.receipt_number && <div className="mt-2 text-sm font-medium">{draft.receipt_number}</div>}
                     </div>
                   </div>
                   {draft.rental_id && <div className="mt-5 break-all border-t pt-3 text-xs text-muted-foreground">Reservation reference <span className="font-medium text-foreground">{draft.rental_id}</span></div>}
