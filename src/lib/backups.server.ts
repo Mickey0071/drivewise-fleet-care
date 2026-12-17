@@ -1,4 +1,5 @@
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { isVehicleIncludedInPnl } from "@/lib/pnl-scope";
 import { sendEmail, sendSms } from "@/lib/ghl.server";
 
 const BACKUP_EMAIL = "rentalprise@yahoo.com";
@@ -308,7 +309,7 @@ async function buildDatasets(period: string): Promise<{ data: Dataset; stats: Ba
     expByVehicle.set(vio.vehicle_id, (expByVehicle.get(vio.vehicle_id) ?? 0) + amt);
   }
   let totalRevenue = 0, totalExpenses = 0;
-  const pnlRows: (string | number)[][] = (vehicles ?? []).map((v) => {
+  const pnlRows: (string | number)[][] = (vehicles ?? []).filter(v => isVehicleIncludedInPnl(v.id)).map((v) => {
     const rev = revByVehicle.get(v.id) ?? 0;
     const exp = expByVehicle.get(v.id) ?? 0;
     totalRevenue += rev;

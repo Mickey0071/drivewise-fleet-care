@@ -21,3 +21,5 @@
 - Rental balance and due-date consumers use rental-balance's pure possession-based engine through store or server adapters; unpaid rent placeholders are historical, never new money or actionable dues. Why: staff and renter views must agree without splitting receipts or counting money twice.
 - Manual receipts expose cloudReady and verify the saved row before confirming payment, refreshing the shared store. Why: a local optimistic receipt is not proof that the renter's saved balance changed.
 - Receipt entry stores the optional payment-received calendar day separately from creation and rental dates. Why: printing must reflect staff-entered payment timing without inventing dates for historical receipts.
+
+- Financial reporting exclusions use pnl-scope by immutable vehicle ID and pnl-data for live report inputs; never filter the operational store or change balances. Why: all output formats must agree without deleting evidence.

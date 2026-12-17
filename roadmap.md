@@ -1,5 +1,7 @@
 # Roadmap
 
+- [x] Exclude 2007 Impala XPSD74 (V-105) from financial analytics and P&L display/export paths; six live pages, Excel/CSV/PDF/print verified, 16 tests pass, records and balances retained.
+
 - [x] Restrict only the selected vehicle-photo listing rule; anonymous listing returns no files and existing public photo links still work.
 - [x] Add a saved payment-received date to receipt entry and printing; saved/reopened test receipt verified, five tests pass, balances unchanged.
 

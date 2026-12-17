@@ -9,6 +9,7 @@ import { maintenance as maintenanceList } from "@/lib/mock/data";
 import { fmtDate, rentals, driverById } from "@/lib/mock/data";
 import { lastServiceFor } from "@/lib/maintenance-utils";
 import { getVehicleFinancials } from "@/lib/vehicle-financials";
+import { isVehicleIncludedInPnl } from "@/lib/pnl-scope";
 import { computeVehicleAlerts, isScheduleConfigured } from "@/lib/maintenance-utils";
 import { carImage } from "@/lib/mock/carImages";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
@@ -297,6 +298,7 @@ function FleetPage() {
                     🟡 Scheduled maintenance not fully configured — click to set up
                   </button>
                 )}
+                {isVehicleIncludedInPnl(v.id) ? (<>
                 <div className="mt-2 grid grid-cols-2 gap-2 border-t border-border pt-2 text-xs">
                   <div><div className="text-muted-foreground">Revenue</div><div className="font-semibold">{fmtMoney(revenue)}</div></div>
                   <div><div className="text-muted-foreground">Expenses</div><div className="font-semibold">{fmtMoney(expenseTotal)}</div></div>
@@ -308,6 +310,7 @@ function FleetPage() {
                     Repairs {fmtMoney(byCat.repair + byCat.maintenance)} · Other {fmtMoney(byCat.manual)}
                   </div>
                 )}
+                </>) : <p className="mt-2 text-xs text-muted-foreground">Excluded from financial analytics / P&amp;L</p>}
                 <div className="mt-3"><VehicleSpareKey vehicle={v} /></div>
               </CardContent>
             </div>
@@ -752,12 +755,13 @@ function ArchivedVehicleCard({ vehicleId, onOpen }: { vehicleId: string; onOpen:
         {v.archiveNotes && (
           <div className="mt-1 text-xs text-muted-foreground">{v.archiveNotes}</div>
         )}
-        <div className="mt-3 grid grid-cols-2 gap-2 border-t border-border pt-2 text-xs">
+        {isVehicleIncludedInPnl(v.id) ? <div className="mt-3 grid grid-cols-2 gap-2 border-t border-border pt-2 text-xs">
           <div><div className="text-muted-foreground">Lifetime income</div><div className="font-semibold">{fmtMoney(fin.totalIncome)}</div></div>
           <div><div className="text-muted-foreground">Lifetime expenses</div><div className="font-semibold">{fmtMoney(fin.totalExpenses)}</div></div>
           <div><div className="text-muted-foreground">Net</div><div className={`font-semibold ${fin.netPnl < 0 ? "text-destructive" : ""}`}>{fmtMoney(fin.netPnl)}</div></div>
           <div><div className="text-muted-foreground">Rentals</div><div className="font-semibold">{vehicleRentals.length}</div></div>
         </div>
+        : <p className="mt-3 text-xs text-muted-foreground">Excluded from financial analytics / P&amp;L</p>}
         {driverNames.length > 0 && (
           <div className="mt-2 text-[11px] text-muted-foreground">
             Past drivers: {driverNames.slice(0, 5).join(", ")}{driverNames.length > 5 ? ` +${driverNames.length - 5}` : ""}

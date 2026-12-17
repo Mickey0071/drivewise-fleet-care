@@ -38,6 +38,7 @@ import {
 } from "@/lib/mock/data";
 import { maintenance } from "@/lib/mock/data";
 import { useStoreVersion, extensionIncomeAttribution } from "@/lib/mock/store";
+import { isVehicleIncludedInPnl } from "@/lib/pnl-scope";
 import { getVehicleFinancials } from "@/lib/vehicle-financials";
 import { TrendingUp, TrendingDown, Wallet, Printer, Download, Send, Eye } from "lucide-react";
 import { CAMAUTO_LOGO_BASE64 } from "@/assets/camauto-logo-base64";
@@ -140,6 +141,7 @@ function MonthlyVehicleReportsPage() {
     );
 
     return vehicles
+      .filter(v => isVehicleIncludedInPnl(v.id))
       .map((v) => {
         let rentalIncome = 0;
         let extensionIncome = 0;

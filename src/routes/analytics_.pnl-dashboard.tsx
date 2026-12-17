@@ -14,6 +14,8 @@ import { useStoreVersion, activeVehicles as getActiveFleet } from "@/lib/mock/st
 import {
   payments, expenses, maintenance, rentals, vehicleById, fmtMoney,
 } from "@/lib/mock/data";
+import { getPnlData } from "@/lib/pnl-data";
+import { isVehicleIncludedInPnl } from "@/lib/pnl-scope";
 import { repairCost, isRepairCost, countableExpenses } from "@/lib/money-rules";
 import { TrendingUp, TrendingDown, Trophy, AlertTriangle, Pencil } from "lucide-react";
 
@@ -76,6 +78,7 @@ function overlapDays(start: string, end: string, from: string, to: string): numb
 }
 
 function PnLDashboard() {
+  const { payments, expenses, maintenance, rentals } = getPnlData();
   useStoreVersion();
   const [mode, setMode] = useState<ViewMode>("month");
   const [customFrom, setCustomFrom] = useState<string>(iso(new Date(new Date().getFullYear(), new Date().getMonth(), 1)));
@@ -151,7 +154,7 @@ function PnLDashboard() {
     const rentalVehicle = new Map(rentals.map(r => [r.id, r.vehicleId]));
 
     // ---- Per vehicle ----
-    const activeFleet = getActiveFleet();
+    const activeFleet = getActiveFleet().filter(v => isVehicleIncludedInPnl(v.id));
     const perVehicle = activeFleet.map(v => {
       const rev = paidPayments
         .filter(p => rentalVehicle.get(p.rentalId) === v.id)

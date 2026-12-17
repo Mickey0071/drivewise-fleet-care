@@ -7,6 +7,8 @@ import { useStoreVersion, extensionIncomeAttribution } from "@/lib/mock/store";
 import { maintenance } from "@/lib/mock/data";
 import { isIssueRecord, isServiceLogRecord } from "@/lib/maintenance-utils";
 import { isRepairCost, repairCost, countableExpenses } from "@/lib/money-rules";
+import { getPnlData } from "@/lib/pnl-data";
+import { isVehicleIncludedInPnl } from "@/lib/pnl-scope";
 import { getFleetFinancials } from "@/lib/vehicle-financials";
 import { Users, CreditCard, Banknote, TrendingUp, TrendingDown, Trophy, AlertTriangle } from "lucide-react";
 import { ReportActions } from "@/components/app/ReportActions";
@@ -36,6 +38,7 @@ function daysAgo(n: number) { const d = new Date(); d.setDate(d.getDate() - n); 
 function startOfYear() { return `${new Date().getFullYear()}-01-01`; }
 
 function PnLPage() {
+  const { vehicles, rentals, payments, expenses, maintenance, violations } = getPnlData();
   useStoreVersion();
   const [channel, setChannel] = useState<PayChannel>("all");
   const [rangeFrom, setRangeFrom] = useState<string>("");
@@ -54,7 +57,7 @@ function PnLPage() {
     // Extension income attribution — single source of truth (store). Paid
     // extension payments book to "extensions", everything else to "rental";
     // PENDING extensions are tracked but never added to income totals.
-    const att = extensionIncomeAttribution();
+    const att = extensionIncomeAttribution(isVehicleIncludedInPnl);
     const extensionPaymentIds = att.extensionPaymentIds;
 
     const filteredPaid = paid.filter(p => matchesChannel(p.method) && inRange(p.paidDate ?? p.dueDate));
@@ -680,6 +683,7 @@ function Avg({ label, value, weeks, tone }: { label: string; value: number; week
 type TrendPeriod = "30" | "90" | "180" | "all";
 
 function RepairTrends() {
+  const { vehicles, rentals, payments, expenses, maintenance, violations } = getPnlData();
   useStoreVersion();
   const [period, setPeriod] = useState<TrendPeriod>("180");
 
@@ -806,6 +810,7 @@ function RepairTrends() {
 }
 
 function MaintenanceCostBreakdown() {
+  const { vehicles, rentals, payments, expenses, maintenance, violations } = getPnlData();
   useStoreVersion();
   const [filter, setFilter] = useState<MxFilter>("all");
   const [period, setPeriod] = useState<PeriodFilter>("all");
@@ -954,6 +959,7 @@ function categorizeService(serviceType: string): "oil" | "inspection" | "service
 }
 
 function VehicleProfitability() {
+  const { vehicles, rentals, payments, expenses, maintenance, violations } = getPnlData();
   useStoreVersion();
   const [filter, setFilter] = useState<ProfitFilter>("all");
   const [period, setPeriod] = useState<PeriodFilter>("all");

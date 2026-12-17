@@ -453,7 +453,7 @@ export interface ExtensionIncomeAttribution {
  *  extension and for keeping PENDING extensions out of the totals.
  *  Money received always comes from payment rows; paid extensions without
  *  a payment row (cash/manual, or paid links) are added once, by paid month. */
-export function extensionIncomeAttribution(): ExtensionIncomeAttribution {
+export function extensionIncomeAttribution(includeVehicle: (vehicleId: string) => boolean = () => true): ExtensionIncomeAttribution {
   const extensionPaymentIds = new Set<string>();
   const unlinkedPaidByMonth = new Map<string, number>();
   const pendingByMonth = new Map<string, number>();
@@ -466,6 +466,7 @@ export function extensionIncomeAttribution(): ExtensionIncomeAttribution {
   const openByRentalId = new Map(rentals.map(r => [r.id, rentalIsOpen(r)]));
 
   for (const r of rentals) {
+    if (!includeVehicle(r.vehicleId)) continue;
     for (const e of r.extensions ?? []) {
       const amt = Number(e.additionalAmount || 0);
       if (e.paymentId) extensionPaymentIds.add(e.paymentId);
@@ -489,6 +490,8 @@ export function extensionIncomeAttribution(): ExtensionIncomeAttribution {
     }
   }
   for (const pe of pendingExtensions) {
+    const rental = rentals.find(r => r.id === pe.rentalId);
+    if (rental && !includeVehicle(rental.vehicleId)) continue;
     if (pe.paymentId) extensionPaymentIds.add(pe.paymentId);
     if (pe.appliedPaymentId) extensionPaymentIds.add(pe.appliedPaymentId);
     if (linkedRequestIds.has(pe.id)) continue;

@@ -15,6 +15,7 @@ import {
   countableExpenses,
 } from "@/lib/money-rules";
 import { listOtherIncome } from "@/lib/other-income";
+import { isVehicleIncludedInPnl } from "@/lib/pnl-scope";
 
 // ---------------------------------------------------------------------------
 // UNIFIED VEHICLE FINANCIAL ENGINE
@@ -292,7 +293,7 @@ export function getVehicleFinancials(
 
 /** Fleet-wide roll-up: sum of getVehicleFinancials across every vehicle. */
 export function getFleetFinancials(range?: FinancialDateRange) {
-  const perVehicle = vehicles.map((v) => ({
+  const perVehicle = vehicles.filter(v => isVehicleIncludedInPnl(v.id)).map((v) => ({
     vehicle: v,
     financials: getVehicleFinancials(v.id, range),
   }));

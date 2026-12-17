@@ -11,6 +11,7 @@ import { maintenance, vehicleById, fmtMoney } from "@/lib/mock/data";
 import { activeVehicles } from "@/lib/mock/store";
 import type { Maintenance } from "@/lib/mock/data";
 import { listPendingApprovals } from "@/lib/repair-actions.functions";
+import { isVehicleIncludedInPnl } from "@/lib/pnl-scope";
 
 export const Route = createFileRoute("/analytics")({
   head: () => ({ meta: [{ title: "Repair Analytics — Camauto Rentals" }] }),
@@ -93,15 +94,16 @@ function AnalyticsHub() {
       m => (m.completionDate ?? m.dateCompleted ?? "").slice(0, 7) === monthKey,
     );
     const openRepairs = repairs.filter(m => m.status !== "complete");
+    const financialCompletedThisMonth = completedThisMonth.filter(m => isVehicleIncludedInPnl(m.vehicleId));
 
     // Section 1 metrics
-    const repairSpend = completedThisMonth.reduce((s, m) => s + repairCostOf(m), 0);
+    const repairSpend = financialCompletedThisMonth.reduce((s, m) => s + repairCostOf(m), 0);
 
     // Blocking repairs this month (completed this month OR currently open)
     const blockingThisMonth = [
       ...completedThisMonth.filter(m => m.isRentalBlocking),
       ...openRepairs.filter(m => m.isRentalBlocking),
-    ];
+    ].filter(m => isVehicleIncludedInPnl(m.vehicleId));
     const shopThisMonth = [...completedThisMonth, ...openRepairs];
     const rentalLost = blockingThisMonth.reduce(
       (s, m) => s + daysInShop(m, now) * dailyRateFor(m.vehicleId), 0,
@@ -132,7 +134,7 @@ function AnalyticsHub() {
 
     // Section 2 — repair cost by vehicle (this month)
     const costByVehicle = new Map<string, number>();
-    for (const m of completedThisMonth) {
+    for (const m of financialCompletedThisMonth) {
       costByVehicle.set(m.vehicleId, (costByVehicle.get(m.vehicleId) ?? 0) + repairCostOf(m));
     }
     const costBars = [...costByVehicle.entries()]
@@ -157,7 +159,7 @@ function AnalyticsHub() {
 
     // Section 4 — parts vs labour (this month)
     let partsTotal = 0, laborTotal = 0;
-    for (const m of completedThisMonth) {
+    for (const m of financialCompletedThisMonth) {
       partsTotal += m.partsCost ?? 0;
       laborTotal += m.laborCost ?? 0;
     }

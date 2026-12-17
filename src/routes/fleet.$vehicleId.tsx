@@ -48,6 +48,7 @@ import type { Maintenance, WorkOrder, Rental } from "@/lib/mock/data";
 import { workOrders } from "@/lib/mock/data";
 import { lastServiceFor, computeVehicleAlerts, repairDisplayTitle, repairReportedIssue, repairSplitLabel } from "@/lib/maintenance-utils";
 import { repairCost as effectiveRepairCost } from "@/lib/money-rules";
+import { isVehicleIncludedInPnl } from "@/lib/pnl-scope";
 import { getVehicleFinancials } from "@/lib/vehicle-financials";
 import { exportRentalReportPdf } from "@/lib/rental-report.functions";
 import { generateAgreementPdf } from "@/lib/agreement-pdf.functions";
@@ -161,7 +162,7 @@ function VehicleDetail() {
   const averageExpenses = computeAverageMonthlyExpense();
   const vehicleAverage = averageExpenses.rows.find(row => row.id === v.id);
   async function exportAnalytics(print: boolean) {
-    if (!v) return;
+    if (!v || !isVehicleIncludedInPnl(v.id)) return;
     const printWindow = print ? window.open("", "_blank") : null;
     if (print && !printWindow) { toast.error("Allow pop-ups to print analytics."); return; }
     setAnalyticsBusy(true);
@@ -527,6 +528,9 @@ function VehicleDetail() {
         </TabsContent>
 
         <TabsContent value="analytics" className="mt-4 space-y-4">
+          {!isVehicleIncludedInPnl(v.id) ? (
+            <p className="text-sm text-muted-foreground">This vehicle is excluded from financial analytics and P&amp;L reports. Its rental, payment and repair records are retained.</p>
+          ) : (<>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-lg font-semibold">{v.make} {v.model} · {v.plate} Analytics</h2>
             <div className="flex flex-wrap gap-2">
@@ -581,6 +585,7 @@ function VehicleDetail() {
             <GroupedExpenseTable items={expenseItems} />
           </Section>
           <Button variant="outline" asChild className="w-full sm:w-auto"><Link to="/pnl">Open full P&amp;L report →</Link></Button>
+                  </>)}
         </TabsContent>
 
         <TabsContent value="maintenance" className="mt-4 space-y-4">

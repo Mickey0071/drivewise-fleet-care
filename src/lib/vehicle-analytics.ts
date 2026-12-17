@@ -1,6 +1,7 @@
 // Per-vehicle analytics — same money rules as the P&L dashboard breakdown.
 import { activeVehicles as getActiveFleet } from "@/lib/mock/store";
 import { payments, expenses, maintenance, rentals, vehicleById } from "@/lib/mock/data";
+import { isVehicleIncludedInPnl } from "@/lib/pnl-scope";
 import { repairCost, isRepairCost, countableExpenses } from "@/lib/money-rules";
 
 export type VAPeriod = "lifetime" | "year" | "month";
@@ -53,7 +54,7 @@ export function computeVehicleAnalytics(p: VAPeriod): VARow[] {
   const periodExpenses = expenses.filter(e => inRange(e.date, from, to));
   const countable = countableExpenses(periodExpenses, maintenance);
   const rentalVehicle = new Map(rentals.map(r => [r.id, r.vehicleId]));
-  const rows = getActiveFleet().map(v => {
+  const rows = getActiveFleet().filter(v => isVehicleIncludedInPnl(v.id)).map(v => {
     const rev = paid.filter(x => rentalVehicle.get(x.rentalId) === v.id).reduce((s, x) => s + (x.amount || 0), 0);
     const exp = countable.filter(e => e.vehicleId === v.id).reduce((s, e) => s + (e.amount || 0), 0)
       + maintenance.filter(m => m.vehicleId === v.id && isRepairCost(m) && !!m.dateCompleted && inRange(m.dateCompleted, from, to))
@@ -84,7 +85,7 @@ export function monthsSpan(fromIso: string, toIso: string): number {
 export function computeAverageMonthlyExpense(): { rows: AvgExpRow[]; fleetAvgPerVehicle: number } {
   const today = iso(new Date());
   const countable = countableExpenses(expenses, maintenance);
-  const rows = getActiveFleet().map(v => {
+  const rows = getActiveFleet().filter(v => isVehicleIncludedInPnl(v.id)).map(v => {
     const vExp = countable.filter(e => e.vehicleId === v.id);
     const vRep = maintenance.filter(m => m.vehicleId === v.id && isRepairCost(m) && !!m.dateCompleted);
     const total = vExp.reduce((s, e) => s + (e.amount || 0), 0) + vRep.reduce((s, m) => s + repairCost(m), 0);
