@@ -1,3 +1,4 @@
+import { receiptPhone } from "@/lib/receipt-phone";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { Plus, Printer, Save, Trash2, Search, FileText, Car, UserRound, CalendarIcon } from "lucide-react";
@@ -87,7 +88,7 @@ async function draftFromRental(rentalId: string): Promise<Draft | null> {
     ...blank(),
     rental_id: rentalId,
     customer_name: d?.full_name ?? "",
-    customer_phone: d?.phone ?? "",
+    customer_phone: receiptPhone(d?.phone),
     customer_email: d?.email ?? "",
     vehicle_label: v ? `${v.year ?? ""} ${v.make ?? ""} ${v.model ?? ""}${v.plate ? ` · ${v.plate}` : ""}`.trim() : "",
     period_start: r.start_date ?? "",
@@ -153,7 +154,7 @@ function ReceiptsPage() {
   const openSaved = (r: any) => {
     setDraft({
       id: r.id, receipt_number: r.receipt_number, rental_id: r.rental_id, customer_name: r.customer_name ?? "",
-      customer_phone: r.customer_phone ?? "", customer_email: r.customer_email ?? "", vehicle_label: r.vehicle_label ?? "",
+      customer_phone: receiptPhone(r.customer_phone), customer_email: r.customer_email ?? "", vehicle_label: r.vehicle_label ?? "",
       receipt_date: r.receipt_date ?? today(), period_start: r.period_start ?? "", period_end: r.period_end ?? "",
       payment_received_date: r.payment_received_date ?? null,
       items: r.items ?? [], tax_rate: Number(r.tax_rate), amount_paid: Number(r.amount_paid), notes: r.notes ?? "",
@@ -321,7 +322,7 @@ function ReceiptsPage() {
                   <div className="min-w-0">
                     <h3 className="mb-2 text-[10px] font-semibold uppercase text-muted-foreground">Billed to</h3>
                     <div className="break-words text-sm font-semibold">{draft.customer_name || "—"}</div>
-                    {draft.customer_phone && <div className="mt-1 text-xs text-muted-foreground">{draft.customer_phone}</div>}
+                    {receiptPhone(draft.customer_phone) && <div className="mt-1 text-xs text-muted-foreground">{draft.customer_phone}</div>}
                     {draft.customer_email && <div className="mt-1 break-all text-xs text-muted-foreground">{draft.customer_email}</div>}
                   </div>
                   <div className="min-w-0">

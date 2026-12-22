@@ -1,3 +1,4 @@
+import { isHiddenReceiptPhone } from "@/lib/receipt-phone";
 import type { AgreementSettings } from "@/lib/agreementSettings";
 import { CAMAUTO_LOGO_BASE64 } from "@/assets/camauto-logo-base64";
 
@@ -163,7 +164,7 @@ export async function renderReceiptPdf(data: ReceiptPDFData): Promise<Uint8Array
 
   sectionBar("Customer");
   field("Name", driver.fullName);
-  field("Phone", driver.phone);
+  if (!isHiddenReceiptPhone(driver.phone)) field("Phone", driver.phone);
   field("Email", driver.email);
 
   sectionBar("Vehicle");
