@@ -3402,6 +3402,82 @@ export type Database = {
           },
         ]
       }
+      renter_issues: {
+        Row: {
+          closed_at: string | null
+          created_at: string
+          created_by: string | null
+          date_opened: string
+          description: string
+          driver_id: string | null
+          due_date: string | null
+          id: string
+          issue_type: string
+          needs_owner: boolean
+          next_step: string | null
+          notes: string | null
+          owner: string | null
+          priority: string
+          status: string
+          updated_at: string
+          vehicle_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          closed_at?: string | null
+          created_at?: string
+          created_by?: string | null
+          date_opened?: string
+          description: string
+          driver_id?: string | null
+          due_date?: string | null
+          id?: string
+          issue_type: string
+          needs_owner?: boolean
+          next_step?: string | null
+          notes?: string | null
+          owner?: string | null
+          priority?: string
+          status?: string
+          updated_at?: string
+          vehicle_id?: string | null
+        }
+        Update: {
+          closed_at?: string | null
+          created_at?: string
+          created_by?: string | null
+          date_opened?: string
+          description?: string
+          driver_id?: string | null
+          due_date?: string | null
+          id?: string
+          issue_type?: string
+          needs_owner?: boolean
+          next_step?: string | null
+          notes?: string | null
+          owner?: string | null
+          priority?: string
+          status?: string
+          updated_at?: string
+          vehicle_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "renter_issues_driver_id_fkey"
+            columns: ["driver_id"]
+            isOneToOne: false
+            referencedRelation: "drivers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "renter_issues_vehicle_id_fkey"
+            columns: ["vehicle_id"]
+            isOneToOne: false
+            referencedRelation: "vehicles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       renter_messages: {
         Row: {
           created_at: string
@@ -4548,6 +4624,7 @@ export type Database = {
           created_at: string
           current_location: string | null
           daily_rate: number
+          down_since: string | null
           ez_pass_tag: string | null
           fuel_level_pickup: string | null
           fuel_type: string | null
@@ -4606,6 +4683,7 @@ export type Database = {
           created_at?: string
           current_location?: string | null
           daily_rate?: number
+          down_since?: string | null
           ez_pass_tag?: string | null
           fuel_level_pickup?: string | null
           fuel_type?: string | null
@@ -4663,6 +4741,7 @@ export type Database = {
           created_at?: string
           current_location?: string | null
           daily_rate?: number
+          down_since?: string | null
           ez_pass_tag?: string | null
           fuel_level_pickup?: string | null
           fuel_type?: string | null
@@ -4873,6 +4952,7 @@ export type Database = {
           resolution_notes: string | null
           resolution_reason: string | null
           resolved_at: string | null
+          response_deadline: string | null
           retro_legacy_rental_id: string | null
           sent_to_customer_at: string | null
           signature_url: string | null
@@ -4946,6 +5026,7 @@ export type Database = {
           resolution_notes?: string | null
           resolution_reason?: string | null
           resolved_at?: string | null
+          response_deadline?: string | null
           retro_legacy_rental_id?: string | null
           sent_to_customer_at?: string | null
           signature_url?: string | null
@@ -5018,6 +5099,7 @@ export type Database = {
           resolution_notes?: string | null
           resolution_reason?: string | null
           resolved_at?: string | null
+          response_deadline?: string | null
           retro_legacy_rental_id?: string | null
           sent_to_customer_at?: string | null
           signature_url?: string | null

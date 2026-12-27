@@ -64,6 +64,13 @@
       "when": 1796604564978,
       "tag": "0008_receipt_payment_received_date_and_photo_listing",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798336376372,
+      "tag": "0009_renter_issues_and_weekly_report_dates",
+      "breakpoints": true
     }
   ]
 }

@@ -61,6 +61,8 @@ const DEFAULT_ITEMS: NavItem[] = [
   // Dashboard
   { key: "/", url: "/", title: "Dashboard", icon: LayoutDashboard, roles: ["admin"], sectionKey: "dashboard", sectionLabel: "Dashboard", sectionIcon: LayoutDashboard },
   { key: "/fleet-snapshot", url: "/fleet-snapshot", title: "Fleet Snapshot", icon: Gauge, roles: ["admin"], sectionKey: "dashboard", sectionLabel: "Dashboard", sectionIcon: LayoutDashboard },
+  { key: "/weekly-report", url: "/weekly-report", title: "Weekly Report", icon: ClipboardList, roles: ["admin"], sectionKey: "dashboard", sectionLabel: "Dashboard", sectionIcon: LayoutDashboard },
+  { key: "/renter-issues", url: "/renter-issues", title: "Renter Issues", icon: AlertTriangle, roles: ["admin"], sectionKey: "dashboard", sectionLabel: "Dashboard", sectionIcon: LayoutDashboard },
 
   // Marketing
   { key: "/marketing", url: "/marketing", title: "Marketing", icon: Megaphone, roles: ["admin"], sectionKey: "marketing", sectionLabel: "Marketing", sectionIcon: Megaphone },

@@ -49,6 +49,8 @@ const ROUTE_ROLES: { prefix: string; roles: AppRole[] }[] = [
   { prefix: "/payroll", roles: ["admin"] },
   { prefix: "/pnl", roles: ["admin"] },
   { prefix: "/expenses", roles: ["admin"] },
+  { prefix: "/weekly-report", roles: ["admin"] },
+  { prefix: "/renter-issues", roles: ["admin"] },
 ];
 
 function NotFoundComponent() {

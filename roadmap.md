@@ -51,3 +51,5 @@
 - [ ] Accidents tab: claim checklist (7 items from spreadsheet) linked to reservation/vehicle — database ready, page in progress.
 - [x] Analytics: Average Expense tab (per vehicle per month) + tile on each vehicle.
 - [x] Receipts tab: reservation-based and manual receipts, NJ 6.625% sales tax, printable.
+
+- [x] Weekly Report and Renter Issues admin pages: week picker, seven sections, issue add/update/close and letter-size black-and-white printing; seven rule tests pass and the week of Dec 14 checked against saved payments and expenses.

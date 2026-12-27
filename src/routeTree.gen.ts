@@ -42,6 +42,7 @@ import { Route as RefundApprovalsRouteImport } from './routes/refund-approvals'
 import { Route as RentToOwnRouteImport } from './routes/rent-to-own'
 import { Route as RentalAgreementRouteImport } from './routes/rental-agreement'
 import { Route as RentalsRouteImport } from './routes/rentals'
+import { Route as RenterIssuesRouteImport } from './routes/renter-issues'
 import { Route as RepairsRouteImport } from './routes/repairs'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as RunnerReportsRouteImport } from './routes/runner-reports'
@@ -51,6 +52,7 @@ import { Route as VehiclesDownRouteImport } from './routes/vehicles-down'
 import { Route as VendorsRouteImport } from './routes/vendors'
 import { Route as ViolationsRouteImport } from './routes/violations'
 import { Route as WaitlistRouteImport } from './routes/waitlist'
+import { Route as WeeklyReportRouteImport } from './routes/weekly-report'
 import { Route as AccidentReportTokenRouteImport } from './routes/accident-report.$token'
 import { Route as AddCardTokenRouteImport } from './routes/add-card.$token'
 import { Route as AddDriverTokenRouteImport } from './routes/add-driver.$token'
@@ -297,6 +299,11 @@ const RentalsRoute = RentalsRouteImport.update({
   path: '/rentals',
   getParentRoute: () => rootRouteImport,
 } as any)
+const RenterIssuesRoute = RenterIssuesRouteImport.update({
+  id: '/renter-issues',
+  path: '/renter-issues',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const RepairsRoute = RepairsRouteImport.update({
   id: '/repairs',
   path: '/repairs',
@@ -340,6 +347,11 @@ const ViolationsRoute = ViolationsRouteImport.update({
 const WaitlistRoute = WaitlistRouteImport.update({
   id: '/waitlist',
   path: '/waitlist',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const WeeklyReportRoute = WeeklyReportRouteImport.update({
+  id: '/weekly-report',
+  path: '/weekly-report',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AccidentReportTokenRoute = AccidentReportTokenRouteImport.update({
@@ -793,6 +805,7 @@ export interface FileRoutesByFullPath {
   '/rent-to-own': typeof RentToOwnRoute
   '/rental-agreement': typeof RentalAgreementRoute
   '/rentals': typeof RentalsRoute
+  '/renter-issues': typeof RenterIssuesRoute
   '/repairs': typeof RepairsRoute
   '/reset-password': typeof ResetPasswordRoute
   '/runner-reports': typeof RunnerReportsRoute
@@ -802,6 +815,7 @@ export interface FileRoutesByFullPath {
   '/vendors': typeof VendorsRoute
   '/violations': typeof ViolationsRoute
   '/waitlist': typeof WaitlistRouteWithChildren
+  '/weekly-report': typeof WeeklyReportRoute
   '/accident-report/$token': typeof AccidentReportTokenRoute
   '/add-card/$token': typeof AddCardTokenRoute
   '/add-driver/$token': typeof AddDriverTokenRoute
@@ -917,6 +931,7 @@ export interface FileRoutesByTo {
   '/rent-to-own': typeof RentToOwnRoute
   '/rental-agreement': typeof RentalAgreementRoute
   '/rentals': typeof RentalsRoute
+  '/renter-issues': typeof RenterIssuesRoute
   '/repairs': typeof RepairsRoute
   '/reset-password': typeof ResetPasswordRoute
   '/runner-reports': typeof RunnerReportsRoute
@@ -926,6 +941,7 @@ export interface FileRoutesByTo {
   '/vendors': typeof VendorsRoute
   '/violations': typeof ViolationsRoute
   '/waitlist': typeof WaitlistRouteWithChildren
+  '/weekly-report': typeof WeeklyReportRoute
   '/accident-report/$token': typeof AccidentReportTokenRoute
   '/add-card/$token': typeof AddCardTokenRoute
   '/add-driver/$token': typeof AddDriverTokenRoute
@@ -1042,6 +1058,7 @@ export interface FileRoutesById {
   '/rent-to-own': typeof RentToOwnRoute
   '/rental-agreement': typeof RentalAgreementRoute
   '/rentals': typeof RentalsRoute
+  '/renter-issues': typeof RenterIssuesRoute
   '/repairs': typeof RepairsRoute
   '/reset-password': typeof ResetPasswordRoute
   '/runner-reports': typeof RunnerReportsRoute
@@ -1051,6 +1068,7 @@ export interface FileRoutesById {
   '/vendors': typeof VendorsRoute
   '/violations': typeof ViolationsRoute
   '/waitlist': typeof WaitlistRouteWithChildren
+  '/weekly-report': typeof WeeklyReportRoute
   '/accident-report/$token': typeof AccidentReportTokenRoute
   '/add-card/$token': typeof AddCardTokenRoute
   '/add-driver/$token': typeof AddDriverTokenRoute
@@ -1168,6 +1186,7 @@ export interface FileRouteTypes {
     | '/rent-to-own'
     | '/rental-agreement'
     | '/rentals'
+    | '/renter-issues'
     | '/repairs'
     | '/reset-password'
     | '/runner-reports'
@@ -1177,6 +1196,7 @@ export interface FileRouteTypes {
     | '/vendors'
     | '/violations'
     | '/waitlist'
+    | '/weekly-report'
     | '/accident-report/$token'
     | '/add-card/$token'
     | '/add-driver/$token'
@@ -1292,6 +1312,7 @@ export interface FileRouteTypes {
     | '/rent-to-own'
     | '/rental-agreement'
     | '/rentals'
+    | '/renter-issues'
     | '/repairs'
     | '/reset-password'
     | '/runner-reports'
@@ -1301,6 +1322,7 @@ export interface FileRouteTypes {
     | '/vendors'
     | '/violations'
     | '/waitlist'
+    | '/weekly-report'
     | '/accident-report/$token'
     | '/add-card/$token'
     | '/add-driver/$token'
@@ -1416,6 +1438,7 @@ export interface FileRouteTypes {
     | '/rent-to-own'
     | '/rental-agreement'
     | '/rentals'
+    | '/renter-issues'
     | '/repairs'
     | '/reset-password'
     | '/runner-reports'
@@ -1425,6 +1448,7 @@ export interface FileRouteTypes {
     | '/vendors'
     | '/violations'
     | '/waitlist'
+    | '/weekly-report'
     | '/accident-report/$token'
     | '/add-card/$token'
     | '/add-driver/$token'
@@ -1541,6 +1565,7 @@ export interface RootRouteChildren {
   RentToOwnRoute: typeof RentToOwnRoute
   RentalAgreementRoute: typeof RentalAgreementRoute
   RentalsRoute: typeof RentalsRoute
+  RenterIssuesRoute: typeof RenterIssuesRoute
   RepairsRoute: typeof RepairsRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
   RunnerReportsRoute: typeof RunnerReportsRoute
@@ -1550,6 +1575,7 @@ export interface RootRouteChildren {
   VendorsRoute: typeof VendorsRoute
   ViolationsRoute: typeof ViolationsRoute
   WaitlistRoute: typeof WaitlistRouteWithChildren
+  WeeklyReportRoute: typeof WeeklyReportRoute
   AccidentReportTokenRoute: typeof AccidentReportTokenRoute
   AddCardTokenRoute: typeof AddCardTokenRoute
   AddDriverTokenRoute: typeof AddDriverTokenRoute
@@ -1862,6 +1888,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof RentalsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/renter-issues': {
+      id: '/renter-issues'
+      path: '/renter-issues'
+      fullPath: '/renter-issues'
+      preLoaderRoute: typeof RenterIssuesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/repairs': {
       id: '/repairs'
       path: '/repairs'
@@ -1923,6 +1956,13 @@ declare module '@tanstack/react-router' {
       path: '/waitlist'
       fullPath: '/waitlist'
       preLoaderRoute: typeof WaitlistRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/weekly-report': {
+      id: '/weekly-report'
+      path: '/weekly-report'
+      fullPath: '/weekly-report'
+      preLoaderRoute: typeof WeeklyReportRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/accident-report/$token': {
@@ -2556,6 +2596,7 @@ const rootRouteChildren: RootRouteChildren = {
   RentToOwnRoute: RentToOwnRoute,
   RentalAgreementRoute: RentalAgreementRoute,
   RentalsRoute: RentalsRoute,
+  RenterIssuesRoute: RenterIssuesRoute,
   RepairsRoute: RepairsRoute,
   ResetPasswordRoute: ResetPasswordRoute,
   RunnerReportsRoute: RunnerReportsRoute,
@@ -2565,6 +2606,7 @@ const rootRouteChildren: RootRouteChildren = {
   VendorsRoute: VendorsRoute,
   ViolationsRoute: ViolationsRoute,
   WaitlistRoute: WaitlistRouteWithChildren,
+  WeeklyReportRoute: WeeklyReportRoute,
   AccidentReportTokenRoute: AccidentReportTokenRoute,
   AddCardTokenRoute: AddCardTokenRoute,
   AddDriverTokenRoute: AddDriverTokenRoute,
