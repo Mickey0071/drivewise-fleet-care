@@ -53,3 +53,5 @@
 - [x] Receipts tab: reservation-based and manual receipts, NJ 6.625% sales tax, printable.
 
 - [x] Weekly Report and Renter Issues admin pages: week picker, seven sections, issue add/update/close and letter-size black-and-white printing; seven rule tests pass and the week of Dec 14 checked against saved payments and expenses.
+
+- [x] Fix registration/tag readiness across paperwork, vehicle editing and maintenance saves; all three browser paths and phone editor checked with writes intercepted, six new rules tests and all 96 tests pass; real vehicle records unchanged. Checked add-vehicle validation, manual resolution/tasks, checklist gate, status/return/inspection writers, saved paperwork guard, availability sync and date reports; historical onboarding retained.

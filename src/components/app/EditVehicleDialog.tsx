@@ -11,6 +11,7 @@ import type { Vehicle, VehicleStatus } from "@/lib/mock/data";
 import { useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { syncVehicleAvailability } from "@/lib/ghl-vehicle-sync.functions";
+import { paperworkReadyFlags } from "@/lib/vehicle-paperwork";
 import { getVehicleChecklistGate } from "@/lib/prerental-checklist.functions";
 
 export function EditVehicleDialog({
@@ -45,6 +46,8 @@ export function EditVehicleDialog({
   const [seats, setSeats] = useState<string>("");
   const [fuelLevelPickup, setFuelLevelPickup] = useState<"Full" | "3/4" | "1/2" | "1/4" | "Empty">("Full");
   const [ezPassTag, setEzPassTag] = useState("");
+  const [tagState, setTagState] = useState("");
+  const [tagExpiry, setTagExpiry] = useState("");
   const [registrationExpiry, setRegistrationExpiry] = useState("");
   const [insuranceExpiry, setInsuranceExpiry] = useState("");
   const [photoFile, setPhotoFile] = useState<File | null>(null);
@@ -72,6 +75,8 @@ export function EditVehicleDialog({
     setFuelLevelPickup((vehicle.fuelLevelPickup as typeof fuelLevelPickup) ?? "Full");
     setEzPassTag(vehicle.ezPassTag ?? "");
     setRegistrationExpiry(vehicle.registrationExpiry ?? "");
+    setTagState(vehicle.tagState ?? "");
+    setTagExpiry(vehicle.tagExpiry ?? "");
     setInsuranceExpiry(vehicle.insuranceExpiry ?? "");
     setPhotoFile(null);
   }, [open, vehicle]);
@@ -89,29 +94,30 @@ export function EditVehicleDialog({
     setSaving(true);
     try {
       const previousStatus = vehicle.status;
-      if (status === "available" && (vehicle.registrationMissing || vehicle.tagsMissing)) {
-        const what = [vehicle.registrationMissing && "registration", vehicle.tagsMissing && "tags"].filter(Boolean).join(" and ");
-        toast.error(`Vehicle cannot be set to Available — missing ${what}`, {
-          description: "Resolve it from the Title & Registration card on the vehicle page.",
-        });
-        setSaving(false);
-        return;
-      }
-      if (status === "available" && previousStatus !== "available") {
-        try {
-          const gate = await checklistGateFn({ data: { vehicleId: vehicle.id } });
-          if (gate.required && !gate.canList) {
-            toast.error("Vehicle cannot be listed until pre-rental checklist is completed", {
-              description: "Send the checklist task to a runner from Pre-Rental Checklists.",
-            });
-            setSaving(false);
-            return;
+      const ready = paperworkReadyFlags({ registrationExpiry, plate, tagState, tagExpiry });
+      const finalVehicle = { ...vehicle, ...ready };
+      if (status === "available") {
+        const blockers: string[] = [];
+        if (finalVehicle.registrationMissing) blockers.push("Registration: enter a current expiration or resolve it under Checklist & Trackers → Title & Registration.");
+        if (finalVehicle.tagsMissing) blockers.push("Tags: enter the real plate, state and current expiration or resolve them under Checklist & Trackers → Title & Registration.");
+        if (previousStatus !== "available") {
+          try {
+            const gate = await checklistGateFn({ data: { vehicleId: vehicle.id } });
+            if (gate.required && !gate.canList) blockers.push("Pre-rental checklist: complete it from Pre-Rental Checklists.");
+          } catch (err) {
+            console.error("[checklist-gate] check failed", err);
+            blockers.push("Pre-rental checklist could not be checked. Try again before making the car Available.");
           }
-        } catch (err) {
-          console.error("[checklist-gate] check failed", err);
+        }
+        if (blockers.length) {
+          toast.error("Vehicle cannot be set to Available", { description: blockers.join(" "), duration: 12000 });
+          return;
         }
       }
       await updateVehicle(vehicle.id, {
+        ...ready,
+        tagState: tagState.trim().toUpperCase(),
+        tagExpiry: tagExpiry || undefined,
         make: make.trim(),
         model: model.trim(),
         year: Number(year) || vehicle.year,
@@ -233,7 +239,9 @@ export function EditVehicleDialog({
             </Select>
           </div>
           <div><Label>EZ-Pass tag #</Label><Input value={ezPassTag} onChange={e => setEzPassTag(e.target.value)} /></div>
-          <div><Label>Registration expiry</Label><Input type="date" value={registrationExpiry} onChange={e => setRegistrationExpiry(e.target.value)} /></div>
+          <div><Label htmlFor="edit-tag-state">Plate state</Label><Input id="edit-tag-state" value={tagState} maxLength={2} onChange={e => setTagState(e.target.value.toUpperCase())} /></div>
+          <div><Label htmlFor="edit-tag-expiry">Tag expiration</Label><Input id="edit-tag-expiry" type="date" value={tagExpiry} onChange={e => setTagExpiry(e.target.value)} /></div>
+          <div><Label htmlFor="edit-reg-expiry">Registration expiry</Label><Input id="edit-reg-expiry" type="date" value={registrationExpiry} onChange={e => setRegistrationExpiry(e.target.value)} /></div>
           <div><Label>Insurance expiry</Label><Input type="date" value={insuranceExpiry} onChange={e => setInsuranceExpiry(e.target.value)} /></div>
           <div>
             <Label>Status</Label>

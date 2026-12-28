@@ -1,5 +1,15 @@
 import { supabase } from "@/integrations/supabase/client";
 
+/** Current complete paperwork can clear missing flags, never infer a new missing flag. */
+export function paperworkReadyFlags(fields: { registrationExpiry?: string | null; plate?: string | null; tagState?: string | null; tagExpiry?: string | null }, today = new Date().toLocaleDateString("en-CA", { timeZone: "America/New_York" })): { registrationMissing?: false; tagsMissing?: false } {
+  const current = (value?: string | null) => !!value && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(`${value}T00:00:00Z`)) && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value && value >= today;
+  const plate = fields.plate?.trim().toUpperCase();
+  return {
+    ...(current(fields.registrationExpiry) ? { registrationMissing: false as const } : {}),
+    ...(plate && plate !== "UNKNOWN" && fields.tagState?.trim() && current(fields.tagExpiry) ? { tagsMissing: false as const } : {}),
+  };
+}
+
 export type TitleStatus = "Clean" | "Salvage" | "Rebuilt" | "Other";
 export type PaperworkIssue = "title" | "registration" | "tags";
 export type PaperworkTaskType = "dmv" | "title_transfer" | "tag_order";
@@ -66,9 +76,9 @@ export function validatePaperwork(f: PaperworkForm): string | null {
     return "Answer every Yes / No question";
   if (f.titled && (!f.titleState || !f.titleNumber.trim() || !f.titleStatus))
     return "Enter title state, number, and status";
-  if (f.registrationOnFile && !f.registrationExpiry) return "Enter the registration expiration date";
-  if (f.tagsOnVehicle && (!f.plate.trim() || !f.tagState || !f.tagExpiry))
-    return "Enter plate number, state, and tag expiration";
+  if (f.registrationOnFile && paperworkReadyFlags(f).registrationMissing !== false) return "Enter a current registration expiration date";
+  if (f.tagsOnVehicle && paperworkReadyFlags(f).tagsMissing !== false)
+    return "Enter a real plate number, state, and current tag expiration";
   if (paperworkIssues(f).length > 0 && !f.notes.trim())
     return "A note is required when title, registration, or tags are marked No";
   return null;

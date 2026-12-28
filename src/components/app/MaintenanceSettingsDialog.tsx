@@ -8,6 +8,7 @@ import { Separator } from "@/components/ui/separator";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Trash2, Plus } from "lucide-react";
 import { toast } from "sonner";
+import { paperworkReadyFlags } from "@/lib/vehicle-paperwork";
 import { updateVehicle } from "@/lib/mock/store";
 import type { Vehicle, MaintenanceSettings, CustomMaintenanceAlert, ScheduledTask, ScheduledTaskKey } from "@/lib/mock/data";
 
@@ -165,6 +166,7 @@ export function MaintenanceSettingsDialog({
     try {
       await updateVehicle(vehicle.id, {
         maintenanceSettings: settings,
+        ...paperworkReadyFlags({ registrationExpiry }),
         registrationExpiry: registrationExpiry || undefined,
       });
       toast.success("Maintenance settings saved");
@@ -282,7 +284,7 @@ export function MaintenanceSettingsDialog({
           <Separator />
 
           <div><Label>Inspection expiration</Label><Input type="date" value={inspectionExpiry} onChange={e => setInspectionExpiry(e.target.value)} /></div>
-          <div><Label>Registration expiration</Label><Input type="date" value={registrationExpiry} onChange={e => setRegistrationExpiry(e.target.value)} /></div>
+          <div><Label htmlFor="maintenance-reg-expiry">Registration expiration</Label><Input id="maintenance-reg-expiry" type="date" value={registrationExpiry} onChange={e => setRegistrationExpiry(e.target.value)} /></div>
 
           <Separator />
 
