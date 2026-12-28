@@ -32,6 +32,8 @@ import { VehicleAvailabilityCalendar } from "@/components/app/VehicleAvailabilit
 import { getVehicleBlocks, rangeOverlapsBlocks } from "@/lib/vehicle-blocks";
 import { formatVehiclePickerLabel } from "@/lib/vehicle-labels";
 
+import { DEFAULT_RESERVATION_DEPOSIT, DEFAULT_RESERVATION_DEPOSIT_TEXT, reservationDepositAmount } from "@/lib/reservation-deposit";
+
 const STEPS = ["Dates", "Vehicle", "Client", "Review"] as const;
 type Step = 0 | 1 | 2 | 3;
 
@@ -76,9 +78,9 @@ export function NewReservationDialog({ open, onOpenChange, initialVehicleId }: P
   const [rate, setRate] = useState<number>(0);
   const [units, setUnits] = useState<number>(1);
   const [unitsText, setUnitsText] = useState<string>("1");
-  const [depositText, setDepositText] = useState<string>("300");
+  const [depositText, setDepositText] = useState<string>(DEFAULT_RESERVATION_DEPOSIT_TEXT);
   const [totalOverride, setTotalOverride] = useState<string>("");
-  const [deposit, setDeposit] = useState<number>(300);
+  const [deposit, setDeposit] = useState<number>(DEFAULT_RESERVATION_DEPOSIT);
   const [skipDailyMin, setSkipDailyMin] = useState<boolean>(false);
   const [notes, setNotes] = useState("");
   const [vehQ, setVehQ] = useState("");
@@ -210,7 +212,7 @@ export function NewReservationDialog({ open, onOpenChange, initialVehicleId }: P
     setStep(0); setVehicleId(null); setDriverId(null);
     setStartDate(""); setEndDate(""); setRate(0); setBillingPeriod("weekly");
     setUnits(1); setUnitsText("1"); setTotalOverride("");
-    setDeposit(300); setDepositText("300"); setNotes(""); setVehQ(""); setDrvQ("");
+    setDeposit(DEFAULT_RESERVATION_DEPOSIT); setDepositText(DEFAULT_RESERVATION_DEPOSIT_TEXT); setNotes(""); setVehQ(""); setDrvQ("");
     setShowAddDriver(false);
     setIsSwap(false);
     setNewDriver(emptyDriver);
@@ -754,8 +756,8 @@ export function NewReservationDialog({ open, onOpenChange, initialVehicleId }: P
                   <p className="mt-1 text-xs text-muted-foreground">Sets the end date automatically.</p>
                 </div>
                 <div>
-                  <Label htmlFor="dep">Deposit</Label>
-                  <Input id="dep" type="number" inputMode="decimal" min={0} placeholder="Enter amount" value={depositText} onChange={e => { setDepositText(e.target.value); const n = Number(e.target.value); if (e.target.value.trim() !== "" && Number.isFinite(n) && n >= 0) setDeposit(n); }} onBlur={() => setDepositText(deposit > 0 ? String(deposit) : "")} />
+                  <Label htmlFor="dep">Deposit (optional)</Label>
+                  <Input id="dep" type="number" inputMode="decimal" min={0} placeholder="No deposit" value={depositText} onChange={e => { setDepositText(e.target.value); setDeposit(reservationDepositAmount(e.target.value)); }} onBlur={() => setDepositText(deposit > 0 ? String(deposit) : "")} />
                 </div>
               </div>
               <div className="rounded-md border bg-card p-3">
