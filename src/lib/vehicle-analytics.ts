@@ -2,6 +2,7 @@
 import { activeVehicles as getActiveFleet } from "@/lib/mock/store";
 import { payments, expenses, maintenance, rentals, vehicleById } from "@/lib/mock/data";
 import { isVehicleIncludedInPnl } from "@/lib/pnl-scope";
+import { rtoIncome, withoutRtoDuplicates } from "@/lib/rto-income";
 import { repairCost, isRepairCost, countableExpenses } from "@/lib/money-rules";
 
 export type VAPeriod = "lifetime" | "year" | "month";
@@ -20,7 +21,7 @@ export function periodRange(p: VAPeriod): { from: string; to: string } {
   if (p === "month") return { from: iso(new Date(now.getFullYear(), now.getMonth(), 1)), to: iso(new Date(now.getFullYear(), now.getMonth() + 1, 0)) };
   if (p === "year") return { from: `${now.getFullYear()}-01-01`, to: today };
   const dates = [
-    ...rentals.map(r => r.startDate), ...payments.map(p => p.paidDate),
+    ...rentals.map(r => r.startDate), ...payments.map(p => p.paidDate), ...rtoIncome.map(i => i.date),
     ...expenses.map(e => e.date), ...maintenance.map(m => m.dateCompleted),
   ].filter(Boolean).map(d => d!.slice(0, 10)).sort();
   return { from: dates[0] && dates[0] < today ? dates[0] : today, to: "9999-12-31" };
@@ -50,12 +51,13 @@ export function computeVehicleAnalytics(p: VAPeriod): VARow[] {
   const { from, to } = periodRange(p);
   const today = iso(new Date());
   const periodDays = Math.max(1, daysBetween(from, to > today ? today : to) + 1);
-  const paid = payments.filter(x => x.status === "paid" && inRange(x.paidDate, from, to));
+  const paid = withoutRtoDuplicates(payments, rentals, rtoIncome).filter(x => x.status === "paid" && inRange(x.paidDate, from, to));
   const periodExpenses = expenses.filter(e => inRange(e.date, from, to));
   const countable = countableExpenses(periodExpenses, maintenance);
   const rentalVehicle = new Map(rentals.map(r => [r.id, r.vehicleId]));
   const rows = getActiveFleet().filter(v => isVehicleIncludedInPnl(v.id)).map(v => {
-    const rev = paid.filter(x => rentalVehicle.get(x.rentalId) === v.id).reduce((s, x) => s + (x.amount || 0), 0);
+    const rev = paid.filter(x => rentalVehicle.get(x.rentalId) === v.id).reduce((s, x) => s + (x.amount || 0), 0)
+      + rtoIncome.filter(i => i.vehicleId === v.id && inRange(i.date, from, to)).reduce((s, i) => s + i.amount, 0);
     const exp = countable.filter(e => e.vehicleId === v.id).reduce((s, e) => s + (e.amount || 0), 0)
       + maintenance.filter(m => m.vehicleId === v.id && isRepairCost(m) && !!m.dateCompleted && inRange(m.dateCompleted, from, to))
         .reduce((s, m) => s + repairCost(m), 0);

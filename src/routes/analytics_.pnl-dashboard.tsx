@@ -78,7 +78,7 @@ function overlapDays(start: string, end: string, from: string, to: string): numb
 }
 
 function PnLDashboard() {
-  const { payments, expenses, maintenance, rentals } = getPnlData();
+  const { payments, expenses, maintenance, rentals, rtoIncome } = getPnlData();
   useStoreVersion();
   const [mode, setMode] = useState<ViewMode>("month");
   const [customFrom, setCustomFrom] = useState<string>(iso(new Date(new Date().getFullYear(), new Date().getMonth(), 1)));
@@ -125,8 +125,13 @@ function PnLDashboard() {
     const periodDays = Math.max(1, daysBetween(from, to) + 1);
 
     // ---- Revenue: paid payments by paid date ----
-    const paidPayments = payments.filter(p => p.status === "paid" && inRange(p.paidDate, from, to));
-    const currentRevenue = paidPayments.reduce((s, p) => s + (p.amount || 0), 0);
+    const rentalVehicle = new Map(rentals.map(r => [r.id, r.vehicleId]));
+    const allIncome = [
+      ...payments.filter(p => p.status === "paid").map(p => ({ date: p.paidDate, amount: p.amount || 0, vehicleId: rentalVehicle.get(p.rentalId) })),
+      ...rtoIncome,
+    ];
+    const income = allIncome.filter(i => inRange(i.date, from, to));
+    const currentRevenue = income.reduce((s, i) => s + i.amount, 0);
     const totalRevenue = currentRevenue + legacyRevenue;
 
     // ---- Expenses by date ----
@@ -150,15 +155,10 @@ function PnLDashboard() {
     const net = totalRevenue - totalExpenses;
     const margin = totalRevenue > 0 ? (net / totalRevenue) * 100 : 0;
 
-    // ---- rental -> vehicle lookup ----
-    const rentalVehicle = new Map(rentals.map(r => [r.id, r.vehicleId]));
-
     // ---- Per vehicle ----
     const activeFleet = getActiveFleet().filter(v => isVehicleIncludedInPnl(v.id));
     const perVehicle = activeFleet.map(v => {
-      const rev = paidPayments
-        .filter(p => rentalVehicle.get(p.rentalId) === v.id)
-        .reduce((s, p) => s + (p.amount || 0), 0);
+      const rev = income.filter(i => i.vehicleId === v.id).reduce((s, i) => s + i.amount, 0);
       const exp = countableExpenses(periodExpenses, maintenance)
         .filter(e => e.vehicleId === v.id)
         .reduce((s, e) => s + (e.amount || 0), 0);
@@ -267,9 +267,9 @@ function PnLDashboard() {
         cur = addDays(bt, 1); idx++;
       }
     }
-    paidPayments.forEach(p => {
-      const b = buckets.find(b => inRange(p.paidDate, b.from, b.to));
-      if (b) b.revenue += p.amount || 0;
+    income.forEach(i => {
+      const b = buckets.find(b => inRange(i.date, b.from, b.to));
+      if (b) b.revenue += i.amount;
     });
     periodExpenses.forEach(e => {
       const b = buckets.find(b => inRange(e.date, b.from, b.to));
@@ -290,7 +290,7 @@ function PnLDashboard() {
     // ---- Prior period (same length, 1 year earlier) for P&L comparison ----
     const pyFrom = `${Number(from.slice(0, 4)) - 1}${from.slice(4)}`;
     const pyTo = `${Number(to.slice(0, 4)) - 1}${to.slice(4)}`;
-    const pyRevenue = payments.filter(p => p.status === "paid" && inRange(p.paidDate, pyFrom, pyTo)).reduce((s, p) => s + (p.amount || 0), 0);
+    const pyRevenue = allIncome.filter(i => inRange(i.date, pyFrom, pyTo)).reduce((s, i) => s + i.amount, 0);
     const pyExpenses = expenses.filter(e => inRange(e.date, pyFrom, pyTo)).reduce((s, e) => s + (e.amount || 0), 0);
 
     return {

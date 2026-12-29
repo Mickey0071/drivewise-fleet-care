@@ -4,6 +4,7 @@ import type { RepairLineItem } from "./data";
 import { supabase } from "@/integrations/supabase/client";
 import { computeScheduledItems, type ScheduledItem } from "@/lib/maintenance-utils";
 import { repairCloseoutAmounts } from "@/lib/repair-closeout";
+import { rtoIncome, rtoIncomeFromRows } from "@/lib/rto-income";
 import { periodRate, paidDaysWindow, postedPeriods, paymentsReceived, rentBalance, nextRentDueDate } from "@/lib/rental-balance";
 
 const listeners = new Set<() => void>();
@@ -935,7 +936,7 @@ export function hydrateFromCloud(options?: { force?: boolean }): Promise<void> {
   }
   if (hydrationPromise) return hydrationPromise;
   hydrationPromise = (async () => {
-    const [v, d, r, p, i, e, ex, vp, ie, ic, vio, mnt, stf, prr, prl, rt, st, wo] = await Promise.all([
+    const [v, d, r, p, i, e, ex, vp, ie, ic, vio, mnt, stf, prr, prl, rt, st, wo, rtc, rtp] = await Promise.all([
       supabase.from("vehicles").select("*"),
       supabase.from("drivers").select("*"),
       supabase.from("rentals").select("*"),
@@ -954,8 +955,9 @@ export function hydrateFromCloud(options?: { force?: boolean }): Promise<void> {
       supabase.from("repair_types").select("*").order("sort_order", { ascending: true }),
       supabase.from("service_types").select("*").order("sort_order", { ascending: true }),
       supabase.from("work_orders").select("*").order("scheduled_date", { ascending: true }),
+      ...rtoIncomeQueries(),
     ]);
-    const failures = [v, d, r, p, i, e, ex, vp, ie, ic, vio, mnt, stf, prr, prl, rt, st, wo].filter(result => result.error);
+    const failures = [v, d, r, p, i, e, ex, vp, ie, ic, vio, mnt, stf, prr, prl, rt, st, wo, rtc, rtp].filter(result => result.error);
     if (failures.length) {
       failures.forEach(result => console.error("[cloud:hydrate]", result.error));
       hydrationPromise = null;
@@ -965,6 +967,7 @@ export function hydrateFromCloud(options?: { force?: boolean }): Promise<void> {
     replaceArray(drivers, (d.data ?? []).map(fromDriver));
     replaceArray(rentals, (r.data ?? []).map(row => fromRental(row, e.data ?? [])));
     replaceArray(payments, (p.data ?? []).map(fromPayment));
+    replaceArray(rtoIncome, rtoIncomeFromRows(rtc.data ?? [], rtp.data ?? []));
     replaceArray(inspections, (i.data ?? []).map(fromInspection));
     replaceArray(expenses, (ex.data ?? []).map(fromExpense));
     replaceArray(vehiclePhotos, (vp.data ?? []).map(fromVehiclePhoto));
@@ -1666,6 +1669,23 @@ export function markReturned(id: string, endDate?: string) {
  *  realtime — idempotent. */
 export async function refreshStoreFromCloud() {
   await hydrateFromCloud({ force: true });
+}
+
+/** Rent-to-own payments for income reports only (admin access; empty for others). */
+function rtoIncomeQueries() {
+  return [
+    supabase.from("rto_contracts").select("id, vehicle_id, driver_id, customer_name"),
+    supabase.from("rto_payments").select("id, contract_id, amount, paid_at, method").order("paid_at"),
+  ] as const;
+}
+
+/** Reload rent-to-own income after a contract or payment changes. */
+export async function refreshRtoIncome() {
+  const [contracts, rtoPayments] = await Promise.all(rtoIncomeQueries());
+  const error = contracts.error ?? rtoPayments.error;
+  if (error) throw error;
+  replaceArray(rtoIncome, rtoIncomeFromRows(contracts.data ?? [], rtoPayments.data ?? []));
+  emit();
 }
 
 export function syncLocalReturn(rentalId: string) {

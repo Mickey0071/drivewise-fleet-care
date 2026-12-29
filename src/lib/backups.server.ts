@@ -1,5 +1,6 @@
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { isVehicleIncludedInPnl } from "@/lib/pnl-scope";
+import { rtoIncomeFromRows, withoutRtoDuplicates } from "@/lib/rto-income";
 import { sendEmail, sendSms } from "@/lib/ghl.server";
 
 const BACKUP_EMAIL = "rentalprise@yahoo.com";
@@ -184,6 +185,8 @@ async function buildDatasets(period: string): Promise<{ data: Dataset; stats: Ba
     { data: violations },
     { data: payments },
     { data: expenses },
+    { data: rtoContracts, error: rtoContractsError },
+    { data: rtoPayments, error: rtoPaymentsError },
   ] = await Promise.all([
     supabaseAdmin.from("rentals").select("id, driver_id, vehicle_id, start_date, end_date, returned_at, reservation_status, rate, weekly_rate, rate_amount, billing_cadence, payment_status, final_charge_amount, created_at"),
     supabaseAdmin.from("drivers").select("id, full_name, phone, email, address, street_address, city, state, zip_code, license_number, dl_state, license_expiry, created_at"),
@@ -192,7 +195,11 @@ async function buildDatasets(period: string): Promise<{ data: Dataset; stats: Ba
     supabaseAdmin.from("violations").select("id, driver_id, vehicle_id, license_plate, type, description, amount, total_amount, status, date_issued, signed_at, submitted_to_authority_at, paid_at, created_at"),
     supabaseAdmin.from("payments").select("id, rental_id, driver_id, amount, due_date, paid_date, method, status, created_at"),
     supabaseAdmin.from("expenses").select("id, vehicle_id, category, amount, date, vendor, created_at"),
+    supabaseAdmin.from("rto_contracts").select("id, vehicle_id, driver_id, customer_name"),
+    supabaseAdmin.from("rto_payments").select("id, contract_id, amount, paid_at, method"),
   ]);
+  const rtoError = rtoContractsError ?? rtoPaymentsError;
+  if (rtoError) throw new Error(`Rent-to-own income did not load: ${rtoError.message}`);
 
   const driverById = new Map((drivers ?? []).map((d) => [d.id, d]));
   const vehicleById = new Map((vehicles ?? []).map((v) => [v.id, v]));
@@ -284,8 +291,17 @@ async function buildDatasets(period: string): Promise<{ data: Dataset; stats: Ba
   // ---- P&L per vehicle (for the month) ----
   // Revenue: payments paid in month, mapped to vehicle via rental
   const revByVehicle = new Map<string, number>();
-  for (const p of payments ?? []) {
-    if ((p.status ?? "").toLowerCase() !== "paid") continue;
+  const rtoIncome = rtoIncomeFromRows(rtoContracts ?? [], rtoPayments ?? []);
+  const pnlPayments = withoutRtoDuplicates(
+    (payments ?? []).map((p) => ({ ...p, rentalId: p.rental_id ?? "", paidDate: p.paid_date, status: (p.status ?? "").toLowerCase() })),
+    (rentals ?? []).map((r) => ({ id: r.id, vehicleId: r.vehicle_id ?? "", driverId: r.driver_id ?? "" })),
+    rtoIncome,
+  );
+  for (const i of rtoIncome) {
+    if (inMonth(i.date) && i.vehicleId) revByVehicle.set(i.vehicleId, (revByVehicle.get(i.vehicleId) ?? 0) + i.amount);
+  }
+  for (const p of pnlPayments) {
+    if (p.status !== "paid") continue;
     if (!inMonth(p.paid_date) && !inMonth(p.due_date)) continue;
     const rental = p.rental_id ? rentalById.get(p.rental_id) : null;
     if (!rental?.vehicle_id) continue;

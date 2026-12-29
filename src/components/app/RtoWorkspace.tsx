@@ -13,7 +13,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { supabase } from "@/integrations/supabase/client";
 import { vehicles, drivers } from "@/lib/mock/data";
-import { useStoreVersion } from "@/lib/mock/store";
+import { refreshRtoIncome, useStoreVersion } from "@/lib/mock/store";
 import { formatVehiclePickerLabel } from "@/lib/vehicle-labels";
 import { rtoSummary } from "@/lib/rto";
 import { loadRtoContracts, type RtoRow } from "@/lib/rto-data";
@@ -36,7 +36,10 @@ export function RtoWorkspace({ contractId, embedded = false }: { contractId?: st
   useStoreVersion();
   const qc = useQueryClient();
   const { data: rows = [], isLoading } = useQuery({ queryKey: ["rto-contracts"], queryFn: () => loadRtoContracts(supabase) });
-  const refresh = () => qc.invalidateQueries({ queryKey: ["rto-contracts"] });
+  const refresh = () => {
+    refreshRtoIncome().catch(() => toast.error("Income reports did not update", { description: "Refresh the page before opening a report." }));
+    return qc.invalidateQueries({ queryKey: ["rto-contracts"] });
+  };
   const [form, setForm] = useState<typeof EMPTY | null>(null);
   const [editId, setEditId] = useState<string | null>(null);
   const [printing, setPrinting] = useState<RtoRow | null>(null);

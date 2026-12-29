@@ -156,7 +156,7 @@ function WeeklyReport() {
               <Figure label={(report.money.net ?? 0) < 0 ? "Loss this week" : "Profit this week"}>{usdOrMissing(report.money.net)}</Figure>
             </dl>
             <ul className="mt-4 space-y-1 text-sm text-muted-foreground">
-              {report.notes.rentToOwn !== null && <li>Rent-to-own payments of {usdOrMissing(report.notes.rentToOwn)} came in this week. They are kept separately and are not in the totals above.</li>}
+              {report.notes.rentToOwnNoCar !== null && <li>Rent-to-own payments with no car on the contract, {usdOrMissing(report.notes.rentToOwnNoCar)}, are not in the totals above.</li>}
               {report.notes.companyCosts !== null && <li>Costs with no vehicle, {usdOrMissing(report.notes.companyCosts)}, are not in the totals above.</li>}
               {report.notes.excluded.map(v => <li key={v.id}>{vehicleName(v)} {v.plate} is left out of money totals, as it is in your other profit reports.</li>)}
             </ul>

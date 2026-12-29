@@ -16,6 +16,7 @@ import {
 } from "@/lib/money-rules";
 import { listOtherIncome } from "@/lib/other-income";
 import { isVehicleIncludedInPnl } from "@/lib/pnl-scope";
+import { rtoIncome, withoutRtoDuplicates } from "@/lib/rto-income";
 
 // ---------------------------------------------------------------------------
 // UNIFIED VEHICLE FINANCIAL ENGINE
@@ -119,7 +120,8 @@ export function getVehicleFinancials(
   );
 
   // ----- INCOME: paid payments on this vehicle's rentals (exclude money-on-file credit) -----
-  const incomeLineItems: FinancialIncomeItem[] = payments
+  const vehicleRto = rtoIncome.filter((i) => i.vehicleId === vehicleId);
+  const incomeLineItems: FinancialIncomeItem[] = withoutRtoDuplicates(payments, rentals, vehicleRto)
     .filter(
       (p) =>
         rentalIds.has(p.rentalId) &&
@@ -136,6 +138,19 @@ export function getVehicleFinancials(
     }))
     .filter((it) => inRange(it.date, range))
     .sort((a, b) => b.date.localeCompare(a.date));
+
+  // Rent-to-own payments live on the contract, not on a rental payment row.
+  for (const i of vehicleRto) {
+    if (!inRange(i.date, range)) continue;
+    incomeLineItems.push({
+      id: i.id,
+      date: i.date,
+      renterName: i.renterName,
+      amount: i.amount,
+      method: `Rent-to-own · ${i.method}`,
+      rentalId: "",
+    });
+  }
 
   // Manually-entered "other income" for this vehicle (insurance claims,
   // cash rentals, referral bonuses, etc.). Persisted in localStorage via

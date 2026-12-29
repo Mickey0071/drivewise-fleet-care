@@ -38,7 +38,7 @@ function daysAgo(n: number) { const d = new Date(); d.setDate(d.getDate() - n); 
 function startOfYear() { return `${new Date().getFullYear()}-01-01`; }
 
 function PnLPage() {
-  const { vehicles, rentals, payments, expenses, maintenance, violations } = getPnlData();
+  const { vehicles, rentals, payments, expenses, maintenance, violations, rtoIncome } = getPnlData();
   useStoreVersion();
   const [channel, setChannel] = useState<PayChannel>("all");
   const [rangeFrom, setRangeFrom] = useState<string>("");
@@ -60,14 +60,16 @@ function PnLPage() {
     const att = extensionIncomeAttribution(isVehicleIncludedInPnl);
     const extensionPaymentIds = att.extensionPaymentIds;
 
+    const filteredRto = rtoIncome.filter(i => matchesChannel(i.method) && inRange(i.date));
+    const rtoByChannel = (c: PayChannel) => rtoIncome.filter(i => channelOf(i.method) === c && inRange(i.date)).reduce((s, i) => s + i.amount, 0);
     const filteredPaid = paid.filter(p => matchesChannel(p.method) && inRange(p.paidDate ?? p.dueDate));
 
-    const stripeTotal = paid.filter(p => channelOf(p.method) === "stripe" && inRange(p.paidDate ?? p.dueDate)).reduce((s, p) => s + p.amount, 0);
-    const cashTotal = paid.filter(p => channelOf(p.method) === "cash" && inRange(p.paidDate ?? p.dueDate)).reduce((s, p) => s + p.amount, 0);
+    const stripeTotal = paid.filter(p => channelOf(p.method) === "stripe" && inRange(p.paidDate ?? p.dueDate)).reduce((s, p) => s + p.amount, 0) + rtoByChannel("stripe");
+    const cashTotal = paid.filter(p => channelOf(p.method) === "cash" && inRange(p.paidDate ?? p.dueDate)).reduce((s, p) => s + p.amount, 0) + rtoByChannel("cash");
 
     // Income monthly buckets
-    const incomeByMonth: Record<string, { rental: number; extensions: number; violations: number; pending: number }> = {};
-    const ensureI = (k: string) => (incomeByMonth[k] ??= { rental: 0, extensions: 0, violations: 0, pending: 0 });
+    const incomeByMonth: Record<string, { rental: number; rentToOwn: number; extensions: number; violations: number; pending: number }> = {};
+    const ensureI = (k: string) => (incomeByMonth[k] ??= { rental: 0, rentToOwn: 0, extensions: 0, violations: 0, pending: 0 });
 
     filteredPaid.forEach(p => {
       const k = ymKey(p.paidDate ?? p.dueDate);
@@ -75,6 +77,7 @@ function PnLPage() {
       if (extensionPaymentIds.has(p.id)) bucket.extensions += p.amount;
       else bucket.rental += p.amount;
     });
+    filteredRto.forEach(i => { ensureI(ymKey(i.date)).rentToOwn += i.amount; });
     // PAID extensions with no payment row (cash/manual or paid links) count
     // once, in the month they were paid. Pending extension rows never land
     // in income — they are tracked per month for visibility only.
@@ -112,7 +115,7 @@ function PnLPage() {
     });
 
     const incomeRows = Object.entries(incomeByMonth)
-      .map(([k, v]) => ({ ym: k, ...v, total: v.rental + v.extensions + v.violations }))
+      .map(([k, v]) => ({ ym: k, ...v, total: v.rental + v.rentToOwn + v.extensions + v.violations }))
       .sort((a, b) => b.ym.localeCompare(a.ym));
     const expenseRows = Object.entries(expByMonth)
       .map(([k, v]) => ({ ym: k, ...v, total: v.maintenance + v.payroll + v.other }))
@@ -123,7 +126,8 @@ function PnLPage() {
 
     // Weekly averages (income)
     const sumPaidSince = (sinceISO: string) =>
-      paid.filter(p => matchesChannel(p.method) && (p.paidDate ?? p.dueDate) >= sinceISO).reduce((s, p) => s + p.amount, 0);
+      paid.filter(p => matchesChannel(p.method) && (p.paidDate ?? p.dueDate) >= sinceISO).reduce((s, p) => s + p.amount, 0)
+      + rtoIncome.filter(i => matchesChannel(i.method) && i.date >= sinceISO).reduce((s, i) => s + i.amount, 0);
     const sumExpensesSince = (sinceISO: string) =>
       expenses.filter(e => e.date >= sinceISO).reduce((s, e) => s + e.amount, 0);
 
@@ -137,7 +141,7 @@ function PnLPage() {
     const allMonths = Array.from(new Set([...incomeRows.map(r => r.ym), ...expenseRows.map(r => r.ym)])).sort();
     const trend = allMonths.map(ym => ({
       ym,
-      income: incomeByMonth[ym] ? incomeByMonth[ym].rental + incomeByMonth[ym].extensions + incomeByMonth[ym].violations : 0,
+      income: incomeByMonth[ym] ? incomeByMonth[ym].rental + incomeByMonth[ym].rentToOwn + incomeByMonth[ym].extensions + incomeByMonth[ym].violations : 0,
       expense: expByMonth[ym] ? expByMonth[ym].maintenance + expByMonth[ym].payroll + expByMonth[ym].other : 0,
     })).map(r => ({ ...r, net: r.income - r.expense }));
 
@@ -150,6 +154,7 @@ function PnLPage() {
   }, [channel, rangeFrom, rangeTo]);
 
   const rentalRevenue = data.incomeRows.reduce((s, r) => s + r.rental, 0);
+  const rentToOwnRevenue = data.incomeRows.reduce((s, r) => s + r.rentToOwn, 0);
   const totalRevenue = data.totalRevenue;
 
   const inPnlRange = (d: string) => {
@@ -219,6 +224,7 @@ function PnLPage() {
                 periodLabel: `Month-to-date · ${new Date().toLocaleDateString("en-US", { month: "long", year: "numeric" })}`,
                 revenue: [
                   { label: "Rentals", amount: rentalRevenue },
+                  { label: "Rent-to-own", amount: rentToOwnRevenue },
                 ],
                 expenses: Object.entries(byCat).map(([label, amount]) => ({ label, amount })),
                 payroll: payrollRuns.flatMap(run => run.lines.map(l => {
@@ -234,19 +240,20 @@ function PnLPage() {
                   };
                 })),
                 totals: { revenue: totalRevenue, expenses: totalExpenses, payroll, net, margin },
-                paymentsDetail: payments
+                paymentsDetail: [...payments, ...rtoIncome.map(i => ({ id: i.id, rentalId: "", driverId: i.driverId, vehicleId: i.vehicleId, renterName: i.renterName, paidDate: i.date, dueDate: i.date, method: `Rent-to-own · ${i.method}`, status: "paid" as const, amount: i.amount }))]
                   .filter(p => p.status === "paid")
                   .sort((a, b) => (b.paidDate ?? b.dueDate).localeCompare(a.paidDate ?? a.dueDate))
                   .map(p => {
                     const r = rentals.find(x => x.id === p.rentalId);
-                    const v = r ? vehicleById(r.vehicleId) : undefined;
+                    const vehicleId = "vehicleId" in p ? p.vehicleId : r?.vehicleId;
+                    const v = vehicleId ? vehicleById(vehicleId) : undefined;
                     const d = driverById(p.driverId);
                     return {
                       id: p.id,
                       paidDate: p.paidDate ?? "",
                       dueDate: p.dueDate,
                       rentalId: p.rentalId,
-                      driver: d?.fullName ?? p.driverId,
+                      driver: d?.fullName ?? ("renterName" in p ? p.renterName : p.driverId),
                       vehicle: v ? `${v.year} ${v.make} ${v.model}` : "",
                       plate: v?.plate ?? "",
                       method: p.method ?? "",
@@ -292,6 +299,7 @@ function PnLPage() {
                   headers: ["Line", "Amount"],
                   rows: [
                     ["Rentals", rentalRevenue],
+                    ["Rent-to-own", rentToOwnRevenue],
                     ["Total revenue", totalRevenue],
                     ["Total expenses", totalExpenses],
                     ["Payroll", payroll],
@@ -439,19 +447,21 @@ function PnLPage() {
                 <table className="w-full text-sm">
                   <thead className="border-b border-border bg-muted/40 text-left text-xs uppercase text-muted-foreground">
                     <tr>
-                      <th className="px-4 py-2">Month</th>
-                      <th className="px-4 py-2 text-right">Rental</th>
-                      <th className="px-4 py-2 text-right">Extensions</th>
-                      <th className="px-4 py-2 text-right">Violations</th>
-                      <th className="px-4 py-2 text-right">Total</th>
+                      <th className="px-2 py-2 first:pl-4 last:pr-4">Month</th>
+                      <th className="px-2 py-2 first:pl-4 last:pr-4 text-right">Rental</th>
+                      <th className="px-2 py-2 first:pl-4 last:pr-4 text-right">Rent-to-own</th>
+                      <th className="px-2 py-2 first:pl-4 last:pr-4 text-right">Extensions</th>
+                      <th className="px-2 py-2 first:pl-4 last:pr-4 text-right">Violations</th>
+                      <th className="px-2 py-2 first:pl-4 last:pr-4 text-right">Total</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
                     {data.incomeRows.map(r => (
                       <tr key={r.ym}>
-                        <td className="px-4 py-2 font-medium">{ymLabel(r.ym)}</td>
-                        <td className="px-4 py-2 text-right">{fmtMoney(r.rental)}</td>
-                        <td className="px-4 py-2 text-right">
+                        <td className="px-2 py-2 first:pl-4 last:pr-4 font-medium">{ymLabel(r.ym)}</td>
+                        <td className="px-2 py-2 first:pl-4 last:pr-4 text-right">{fmtMoney(r.rental)}</td>
+                        <td className="px-2 py-2 first:pl-4 last:pr-4 text-right">{fmtMoney(r.rentToOwn)}</td>
+                        <td className="px-2 py-2 first:pl-4 last:pr-4 text-right">
                           {fmtMoney(r.extensions)}
                           {r.pending > 0 && (
                             <div className="text-[10px] font-normal text-amber-600 dark:text-amber-400">
@@ -459,8 +469,8 @@ function PnLPage() {
                             </div>
                           )}
                         </td>
-                        <td className="px-4 py-2 text-right">{fmtMoney(r.violations)}</td>
-                        <td className="px-4 py-2 text-right font-semibold text-success">{fmtMoney(r.total)}</td>
+                        <td className="px-2 py-2 first:pl-4 last:pr-4 text-right">{fmtMoney(r.violations)}</td>
+                        <td className="px-2 py-2 first:pl-4 last:pr-4 text-right font-semibold text-success">{fmtMoney(r.total)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -548,6 +558,7 @@ function PnLPage() {
           <CardHeader><CardTitle className="text-base">Revenue</CardTitle></CardHeader>
           <CardContent className="space-y-2">
             <Bar label="Rentals (paid invoices)" value={rentalRevenue} total={totalRevenue || 1} tone="bg-success" />
+            {rentToOwnRevenue > 0 && <Bar label="Rent-to-own" value={rentToOwnRevenue} total={totalRevenue || 1} tone="bg-success" />}
             {totalRevenue === 0 && (
               <p className="text-xs text-muted-foreground">No paid invoices yet — revenue will populate as payments are marked paid.</p>
             )}
@@ -959,7 +970,7 @@ function categorizeService(serviceType: string): "oil" | "inspection" | "service
 }
 
 function VehicleProfitability() {
-  const { vehicles, rentals, payments, expenses, maintenance, violations } = getPnlData();
+  const { vehicles, rentals, payments, expenses, maintenance, violations, rtoIncome } = getPnlData();
   useStoreVersion();
   const [filter, setFilter] = useState<ProfitFilter>("all");
   const [period, setPeriod] = useState<PeriodFilter>("all");
@@ -980,7 +991,8 @@ function VehicleProfitability() {
       const rentalIds = new Set(rentals.filter(r => r.vehicleId === v.id).map(r => r.id));
       const revenue = payments
         .filter(p => p.status === "paid" && rentalIds.has(p.rentalId) && inRange(p.paidDate ?? p.dueDate))
-        .reduce((s, p) => s + p.amount, 0);
+        .reduce((s, p) => s + p.amount, 0)
+        + rtoIncome.filter(i => i.vehicleId === v.id && inRange(i.date)).reduce((s, i) => s + i.amount, 0);
       const vMx = maintenance.filter(m => m.vehicleId === v.id && inRange(m.dateCompleted));
       const maintCost = vMx.filter(isServiceLogRecord).reduce((s, m) => s + m.cost, 0);
       const repairCost = vMx.filter(m => isIssueRecord(m) && !!m.dateCompleted).reduce((s, m) => s + m.cost, 0);

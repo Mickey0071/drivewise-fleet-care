@@ -5,6 +5,7 @@ import { countableExpenses } from "@/lib/money-rules";
 import { computeScheduledItems, repairDisplayTitle } from "@/lib/maintenance-utils";
 import { isRepairExpenseCategory } from "@/lib/service-history-expenses";
 import { isVehicleIncludedInPnl } from "@/lib/pnl-scope";
+import { rtoIncome } from "@/lib/rto-income";
 import { findRtoForRental, rtoSchedule, rtoSummary } from "@/lib/rto";
 import type { RtoRow } from "@/lib/rto-data";
 import { supabase } from "@/integrations/supabase/client";
@@ -180,9 +181,9 @@ export function buildWeeklyReport(week: Week, today: string, extra: { dates: Veh
       expenses: spent, net: collected === null && spent === null ? null : (collected ?? 0) - (spent ?? 0),
     },
     notes: {
-      // Company costs and rent-to-own payments sit outside vehicle financials everywhere in the app.
+      // Company costs, and rent-to-own payments with no car on the contract, sit outside vehicle financials.
       companyCosts: sumRecorded(countableExpenses(expenses.filter(e => inWeek(e.date) && (!e.vehicleId || !known.has(e.vehicleId))), maintenance).map(e => e.amount)),
-      rentToOwn: sumRecorded(extra.contracts.flatMap(c => c.payments).filter(p => inWeek(p.paidAt)).map(p => p.amount)),
+      rentToOwnNoCar: sumRecorded(rtoIncome.filter(i => inWeek(i.date) && !known.has(i.vehicleId)).map(i => i.amount)),
       excluded: fleet.filter(v => !isVehicleIncludedInPnl(v.id)),
     },
     down: downRows(down, extra.dates, today),

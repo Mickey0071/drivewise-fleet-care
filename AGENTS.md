@@ -23,4 +23,5 @@
 - Receipt entry stores the optional payment-received calendar day separately from creation and rental dates. Why: printing must reflect staff-entered payment timing without inventing dates for historical receipts.
 
 - Weekly Report assembles figures in weekly-report-data.ts from the shared vehicle-financials, rental-balance and rto engines; its date and missing-data rules live in weekly-report.ts (tested), and null renders as "Not recorded". Why: report totals must match the app and never show a guess.
+- Rent-to-own payments enter income reports only through rto-income.ts (store-loaded, or rows in backups), with matching reservation copies dropped by withoutRtoDuplicates; never use it for balances. Why: every report must count each contract payment once.
 - Financial reporting exclusions use pnl-scope by immutable vehicle ID and pnl-data for live report inputs; never filter the operational store or change balances. Why: all output formats must agree without deleting evidence.

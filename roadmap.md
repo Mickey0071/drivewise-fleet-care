@@ -58,3 +58,5 @@
 
 - [x] Remove automatic $300 from new reservations and shared booking links; both live forms, reset behavior and clearing an amount verified, three new tests and all 99 tests pass. Checked saved defaults, public checkout totals, imports, waitlist conversion, agreements, reports and receipts; no automatic $300 remains in creation flows, recorded payments and historical examples untouched.
 - [ ] Existing $300 deposits on two active reservations: waiting for owner confirmation before changing saved amounts.
+
+- [x] Count rent-to-own payments as vehicle income in every report, export and backup P&L sheet; Chrysler 200 shows $1,950 for November and $675 for December, down payment counted once.

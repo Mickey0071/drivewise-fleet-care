@@ -40,6 +40,7 @@ import { maintenance } from "@/lib/mock/data";
 import { useStoreVersion, extensionIncomeAttribution } from "@/lib/mock/store";
 import { isVehicleIncludedInPnl } from "@/lib/pnl-scope";
 import { getVehicleFinancials } from "@/lib/vehicle-financials";
+import { rtoIncome, withoutRtoDuplicates } from "@/lib/rto-income";
 import { TrendingUp, TrendingDown, Wallet, Printer, Download, Send, Eye } from "lucide-react";
 import { CAMAUTO_LOGO_BASE64 } from "@/assets/camauto-logo-base64";
 
@@ -107,6 +108,7 @@ interface VehicleReport {
   plate: string;
   rentalIncome: number;
   extensionIncome: number;
+  rentToOwnIncome: number;
   income: number;
   expenseTotal: number;
   net: number;
@@ -136,7 +138,7 @@ function MonthlyVehicleReportsPage() {
     // income. Single source of truth: extensionIncomeAttribution().
     const extensionPaymentIds = extensionIncomeAttribution().extensionPaymentIds;
 
-    const paid = payments.filter(
+    const paid = withoutRtoDuplicates(payments, rentals, rtoIncome).filter(
       (p) => p.status === "paid" && inMonth(p.paidDate ?? p.dueDate),
     );
 
@@ -165,6 +167,24 @@ function MonthlyVehicleReportsPage() {
               endDate: r.endDate,
               paid: p.amount,
             });
+        });
+
+        // Rent-to-own payments are saved on the contract, not the reservation.
+        let rentToOwnIncome = 0;
+        rtoIncome.forEach((i) => {
+          if (i.vehicleId !== v.id || !inMonth(i.date)) return;
+          rentToOwnIncome += i.amount;
+          const key = i.driverId || i.renterName;
+          const existing = renterMap.get(key);
+          if (existing) { existing.paid += i.amount; return; }
+          const r = rentals.find((x) => x.vehicleId === v.id && x.driverId === i.driverId && overlaps(x.startDate, x.endDate));
+          renterMap.set(key, {
+            driverId: key,
+            name: i.renterName,
+            startDate: r?.startDate ?? i.date,
+            ...(r?.endDate ? { endDate: r.endDate } : {}),
+            paid: i.amount,
+          });
         });
 
         // Renters whose rental overlapped the month even without a payment
@@ -205,6 +225,7 @@ function MonthlyVehicleReportsPage() {
           plate: v.plate,
           rentalIncome,
           extensionIncome,
+          rentToOwnIncome,
           income,
           expenseTotal,
           net: income - expenseTotal,
@@ -236,6 +257,7 @@ function MonthlyVehicleReportsPage() {
       "Renters",
       "Rental Income",
       "Extension Income",
+      "Rent-to-own Income",
       "Total Income",
       "Expenses",
       "Net",
@@ -246,6 +268,7 @@ function MonthlyVehicleReportsPage() {
       r.renters.map((x) => x.name).join("; "),
       r.rentalIncome,
       r.extensionIncome,
+      r.rentToOwnIncome,
       r.income,
       r.expenseTotal,
       r.net,
@@ -533,6 +556,7 @@ function vehicleCsv(r: VehicleReport, ym: string) {
   rows.push(["Section", "Detail", "Date", "Amount"]);
   rows.push(["Income", "Rental", "", r.rentalIncome]);
   if (r.extensionIncome > 0) rows.push(["Income", "Extensions", "", r.extensionIncome]);
+  if (r.rentToOwnIncome > 0) rows.push(["Income", "Rent-to-own", "", r.rentToOwnIncome]);
   r.renters.forEach((x) =>
     rows.push([
       "Renter",
@@ -625,7 +649,8 @@ function buildVehicleReportHtml(r: VehicleReport, ym: string): string {
     </div>
     <h2>Income · ${fmtMoney(r.income)}</h2>
     <table><tbody><tr><td>Rental</td><td style="text-align:right">${fmtMoney(r.rentalIncome)}</td></tr>
-    ${r.extensionIncome > 0 ? `<tr><td>Extensions</td><td style="text-align:right">${fmtMoney(r.extensionIncome)}</td></tr>` : ""}</tbody></table>
+    ${r.extensionIncome > 0 ? `<tr><td>Extensions</td><td style="text-align:right">${fmtMoney(r.extensionIncome)}</td></tr>` : ""}
+    ${r.rentToOwnIncome > 0 ? `<tr><td>Rent-to-own</td><td style="text-align:right">${fmtMoney(r.rentToOwnIncome)}</td></tr>` : ""}</tbody></table>
     <h2>Renters</h2><ul>${renters}</ul>
     <h2>Expenses · ${fmtMoney(r.expenseTotal)}</h2>
     <table><thead><tr><th>Item</th><th>Date</th><th style="text-align:right">Amount</th></tr></thead><tbody>${exp}</tbody></table>
@@ -672,6 +697,7 @@ function ViewReportDialog({ report, ym, onClose, onSend }: { report: VehicleRepo
               <div className="font-medium">Income</div>
               <Row label="Rental" value={fmtMoney(report.rentalIncome)} />
               {report.extensionIncome > 0 && <Row label="Extensions" value={fmtMoney(report.extensionIncome)} />}
+              {report.rentToOwnIncome > 0 && <Row label="Rent-to-own" value={fmtMoney(report.rentToOwnIncome)} />}
             </div>
             <div className="text-sm">
               <div className="mb-1 font-medium">Renters</div>
